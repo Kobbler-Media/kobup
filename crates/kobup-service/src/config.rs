@@ -49,7 +49,7 @@ impl Config {
         let http_max_body_bytes = env::var("HTTP_MAX_BODY_BYTES")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(500 * 1024 * 1024); // 500MB for APK uploads
+            .unwrap_or(2 * 1024 * 1024 * 1024); // A release posts every ABI split in one request
         let token_length = env::var("TOKEN_LENGTH")
             .ok()
             .and_then(|v| v.parse().ok())
