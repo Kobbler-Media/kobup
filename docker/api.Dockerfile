@@ -1,4 +1,4 @@
-FROM rust:1.99-trixie AS base
+FROM rust:1.100-trixie AS base
 WORKDIR /app
 RUN cargo install cargo-watch
 COPY Cargo.toml Cargo.lock ./
