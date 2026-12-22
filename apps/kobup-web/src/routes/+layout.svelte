@@ -64,6 +64,7 @@
 
   function toggleTheme() {
     theme = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
     localStorage.setItem('kobup-theme', theme);
   }
 
@@ -106,12 +107,7 @@
   }
 
   onMount(async () => {
-    const stored = localStorage.getItem('kobup-theme');
-    if (stored === 'light' || stored === 'dark') {
-      theme = stored;
-    } else if (window.matchMedia?.('(prefers-color-scheme: light)').matches) {
-      theme = 'light';
-    }
+    theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 
     try {
       const resp = await me();
@@ -135,11 +131,11 @@
 </script>
 
 {#if isPublic}
-  <div class="public-shell" data-theme={theme}>
+  <div class="public-shell">
     {@render children()}
   </div>
 {:else}
-  <div class="app" data-theme={theme}>
+  <div class="app">
     <header class="topbar">
       {#if authed}
         <button

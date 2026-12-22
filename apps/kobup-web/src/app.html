@@ -13,7 +13,9 @@
     <title>Kobup Admin</title>
     <script>
       (function () {
-        var t = localStorage.getItem('kobup-theme') || 'dark';
+        var t =
+          localStorage.getItem('kobup-theme') ||
+          (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
         document.documentElement.setAttribute('data-theme', t);
       })();
     </script>
