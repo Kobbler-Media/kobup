@@ -313,7 +313,7 @@ async fn setup_with(
     kobup_service::DbPool,
     std::path::PathBuf,
 ) {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     let pool = db::connect("sqlite::memory:").await.expect("connect");
     db::migrate(&pool).await.expect("migrate");
