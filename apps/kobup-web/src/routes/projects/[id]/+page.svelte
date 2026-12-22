@@ -267,7 +267,7 @@
     {#if project.channels.length > 0}
       <div class="channel-pills">
         {#each project.channels as channel (channel.id)}
-          <span class="channel-pill" class:default={channel.isDefault}>
+          <span class={['channel-pill', { default: channel.isDefault }]}>
             {channel.name}
             {#if channel.isDefault}
               <span class="channel-default-tag">default</span>
@@ -275,8 +275,10 @@
               <button
                 class="channel-remove"
                 onclick={() => handleDeleteChannel(channel.id)}
-                aria-label="Delete channel">x</button
+                aria-label="Delete channel"
               >
+                x
+              </button>
             {/if}
           </span>
         {/each}
@@ -382,13 +384,13 @@
                 <td>
                   <div class="actions">
                     {#if !release.publishedAt}
-                      <button class="compact" onclick={() => handlePublish(release.id)}
-                        >Publish</button
-                      >
+                      <button class="compact" onclick={() => handlePublish(release.id)}>
+                        Publish
+                      </button>
                     {/if}
-                    <button class="danger compact" onclick={() => handleDeleteRelease(release.id)}
-                      >Delete</button
-                    >
+                    <button class="danger compact" onclick={() => handleDeleteRelease(release.id)}>
+                      Delete
+                    </button>
                   </div>
                 </td>
               {/if}

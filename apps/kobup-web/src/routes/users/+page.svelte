@@ -77,9 +77,9 @@
   <h1>Users</h1>
   {#if !showCreate}
     <button class="icon-btn" title="Add User" onclick={() => (showCreate = true)}>
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"
-        ><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"></path></svg
-      >
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"></path>
+      </svg>
     </button>
   {/if}
 </div>
@@ -160,9 +160,9 @@
           <td>
             {#if currentUser && currentUser.userId !== user.id}
               <div class="form-actions">
-                <button class="compact" onclick={() => handleResetPassword(user.id, user.email)}
-                  >Reset pw</button
-                >
+                <button class="compact" onclick={() => handleResetPassword(user.id, user.email)}>
+                  Reset pw
+                </button>
                 <button class="danger compact" onclick={() => handleDelete(user.id)}>Delete</button>
               </div>
             {:else}

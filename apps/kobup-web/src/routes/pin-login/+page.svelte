@@ -42,16 +42,14 @@
     <div class="type-toggle">
       <button
         type="button"
-        class="toggle-btn"
-        class:active={loginType === 'device'}
+        class={['toggle-btn', { active: loginType === 'device' }]}
         onclick={() => (loginType = 'device')}
       >
         Device
       </button>
       <button
         type="button"
-        class="toggle-btn"
-        class:active={loginType === 'cli'}
+        class={['toggle-btn', { active: loginType === 'cli' }]}
         onclick={() => (loginType = 'cli')}
       >
         CLI

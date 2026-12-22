@@ -104,8 +104,10 @@
             onclick={() => {
               editingEmail = false;
               editEmail = user?.email ?? '';
-            }}>Cancel</button
+            }}
           >
+            Cancel
+          </button>
         </form>
       {:else}
         <span

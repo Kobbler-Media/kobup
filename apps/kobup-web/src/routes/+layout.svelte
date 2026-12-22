@@ -180,7 +180,7 @@
         <aside class="sidebar">
           <nav>
             {#each navLinks as link (link.href)}
-              <a href={link.href} class:active={isActive(link.href)}>
+              <a href={link.href} class={{ active: isActive(link.href) }}>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                   <path d={link.icon}></path>
                 </svg>
@@ -262,7 +262,11 @@
   <aside class="mobile-sidebar">
     <nav>
       {#each navLinks as link (link.href)}
-        <a href={link.href} class:active={isActive(link.href)} onclick={() => (menuOpen = false)}>
+        <a
+          href={link.href}
+          class={{ active: isActive(link.href) }}
+          onclick={() => (menuOpen = false)}
+        >
           <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
             <path d={link.icon}></path>
           </svg>

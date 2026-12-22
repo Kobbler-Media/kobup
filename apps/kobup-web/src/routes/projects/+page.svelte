@@ -23,9 +23,9 @@
   <h1>Projects</h1>
   {#if isAdmin()}
     <a href="/projects/new" class="icon-btn" title="New Project">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"
-        ><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"></path></svg
-      >
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"></path>
+      </svg>
     </a>
   {/if}
 </div>
