@@ -1001,30 +1001,121 @@ async fn test_ci_token_upload() {
     assert_eq!(body["release"]["sourceType"], "ci");
 }
 
+/// Mints a token the way pin_login_cli does: an auth_tokens row with scope="ci",
+/// not a project-scoped api_tokens row.
+async fn cli_login_token(
+    client: &Client,
+    base_url: &str,
+    pool: &kobup_service::DbPool,
+    admin_token: &str,
+) -> String {
+    let resp = client
+        .get(format!("{base_url}/api/v1/admin/me"))
+        .bearer_auth(admin_token)
+        .send()
+        .await
+        .expect("me");
+    let body: Value = resp.json().await.unwrap();
+    let user_id = body["userId"].as_str().unwrap();
+    let cli_token = "test-cli-pin-token";
+    kobup_service::repositories::auth_tokens::create(pool, user_id, cli_token, "ci", None)
+        .await
+        .expect("create cli token");
+    cli_token.to_string()
+}
+
+#[tokio::test]
+async fn test_cli_login_token_can_create_and_read_projects() {
+    let (client, base_url, admin, pool, _storage_root) = setup_with_pool().await;
+    let cli_token = cli_login_token(&client, &base_url, &pool, &admin).await;
+    let create = |name: &'static str| {
+        client
+            .post(format!("{base_url}/api/v1/ci/projects"))
+            .bearer_auth(&cli_token)
+            .json(&json!({"slug": "from-cli", "name": name, "packageName": "com.test.cli"}))
+            .send()
+    };
+
+    let resp = create("From CLI").await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let created: Value = resp.json().await.unwrap();
+    assert_eq!(created["packageName"], "com.test.cli");
+    assert_eq!(created["channels"][0]["name"], "stable");
+
+    let resp = create("Renamed").await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let existing: Value = resp.json().await.unwrap();
+    assert_eq!(existing["id"], created["id"]);
+    assert_eq!(existing["name"], "From CLI");
+
+    for (slug, expected) in [
+        ("from-cli", StatusCode::OK),
+        ("missing", StatusCode::NOT_FOUND),
+    ] {
+        let resp = client
+            .get(format!("{base_url}/api/v1/ci/projects/{slug}"))
+            .bearer_auth(&cli_token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), expected, "GET {slug}");
+    }
+}
+
+#[tokio::test]
+async fn test_ci_project_routes_respect_token_scope() {
+    let (client, base_url, admin) = setup().await;
+    let own = create_project(&client, &base_url, &admin, "own", "Own").await;
+    create_project(&client, &base_url, &admin, "other", "Other").await;
+    let scoped = ci_token_for(&client, &base_url, &admin, own["id"].as_str().unwrap()).await;
+
+    for (token, slug, create, read) in [
+        (scoped.as_str(), "own", StatusCode::OK, StatusCode::OK),
+        (
+            scoped.as_str(),
+            "other",
+            StatusCode::FORBIDDEN,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            scoped.as_str(),
+            "new",
+            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "bogus",
+            "own",
+            StatusCode::UNAUTHORIZED,
+            StatusCode::UNAUTHORIZED,
+        ),
+    ] {
+        let resp = client
+            .post(format!("{base_url}/api/v1/ci/projects"))
+            .bearer_auth(token)
+            .json(&json!({"slug": slug, "name": slug}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), create, "POST {slug} as {token}");
+
+        let resp = client
+            .get(format!("{base_url}/api/v1/ci/projects/{slug}"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), read, "GET {slug} as {token}");
+    }
+}
+
 #[tokio::test]
 async fn test_cli_pin_login_token_can_push() {
-    use kobup_service::repositories::auth_tokens;
-
     let (client, base_url, token, pool, _storage_root) = setup_with_pool().await;
     let project = create_project(&client, &base_url, &token, "pin-cli", "Pin CLI").await;
     let _project_id = project["id"].as_str().unwrap();
 
-    // Mint a token the same way pin_login_cli does: an auth_tokens row with
-    // scope="ci", not a project-scoped api_tokens row.
-    let admin_user_id = {
-        let resp = client
-            .get(format!("{base_url}/api/v1/admin/me"))
-            .bearer_auth(&token)
-            .send()
-            .await
-            .expect("me");
-        let body: Value = resp.json().await.unwrap();
-        body["userId"].as_str().unwrap().to_string()
-    };
-    let cli_token = "test-cli-pin-token";
-    auth_tokens::create(&pool, &admin_user_id, cli_token, "ci", None)
-        .await
-        .expect("create ci auth token");
+    let cli_token = cli_login_token(&client, &base_url, &pool, &token).await;
 
     let apk = create_test_apk("com.test.pincli", 1, "1.0.0");
     let part = reqwest::multipart::Part::bytes(apk)

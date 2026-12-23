@@ -1,5 +1,5 @@
 use crate::config::{ProjectConfig, UserConfig};
-use crate::http;
+use crate::{http, projects};
 
 fn check(ok: bool, label: &str) {
     if ok {
@@ -43,18 +43,11 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         && let (Some(server), Some(token)) = (&user_config.server, &user_config.token)
     {
         let client = http::client()?;
-        let resp = client
-            .get(format!(
-                "{server}/api/v1/admin/projects/{}",
-                project.project_slug
-            ))
-            .header("authorization", http::auth_header(token))
-            .send()
-            .await;
+        let found = projects::exists(&client, server, token, &project.project_slug).await;
 
-        match resp {
-            Ok(r) => check(
-                r.status().is_success(),
+        match found {
+            Ok(found) => check(
+                found,
                 &format!("Project '{}' exists on server", project.project_slug),
             ),
             Err(e) => check(

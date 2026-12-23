@@ -1,8 +1,8 @@
 use clap::Args;
-use serde::Deserialize;
 
 use crate::config::{ProjectConfig, UserConfig};
 use crate::http;
+use crate::projects::{self, InitOutcome};
 
 #[derive(Args)]
 pub struct InitArgs {
@@ -21,11 +21,6 @@ pub struct InitArgs {
     /// Infer from Android project directory
     #[arg(long, name = "from-android-app")]
     pub from_android_app: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct ProjectResponse {
-    slug: String,
 }
 
 fn try_parse_gradle_package(dir: &str) -> Option<String> {
@@ -99,34 +94,21 @@ pub async fn run(args: InitArgs) -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let client = http::client()?;
-    let resp = client
-        .post(format!("{server}/api/v1/admin/projects"))
-        .header("authorization", http::auth_header(token))
-        .json(&serde_json::json!({
-            "slug": slug,
-            "name": name,
-            "packageName": package_name,
-        }))
-        .send()
-        .await?;
-
-    if !resp.status().is_success() {
-        let status = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(format!("Server error ({status}): {body}").into());
-    }
-
-    let project: ProjectResponse = resp.json().await?;
+    let (project, verb) =
+        match projects::get_or_create(&client, server, token, &slug, &name, &package_name).await? {
+            InitOutcome::Created(p) => (p, "Created"),
+            InitOutcome::Existing(p) => (p, "Linked to existing"),
+        };
 
     let config = ProjectConfig {
-        project_slug: project.slug.clone(),
-        project_name: name,
-        package_name,
+        project_slug: project.slug,
+        project_name: project.name,
+        package_name: project.package_name,
         channel: args.channel,
         server: server.to_string(),
     };
     config.save()?;
 
-    println!("Project initialized: {}", project.slug);
+    println!("{verb} project: {}", config.project_slug);
     Ok(())
 }

@@ -191,6 +191,8 @@ pub fn create_router(state: AppState) -> Router {
             post(public::devices::install_event),
         )
         // CI
+        .route("/api/v1/ci/projects", post(ci::projects::create))
+        .route("/api/v1/ci/projects/{slug}", get(ci::projects::get))
         .route(
             "/api/v1/ci/projects/{slug}/release",
             post(ci::release::upload),

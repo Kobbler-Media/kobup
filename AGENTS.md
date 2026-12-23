@@ -42,7 +42,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - `session` — web password login, 30-day expiry; what it can do depends on the user's role:
   `admin` (everything) or `viewer` (browse projects/releases, PIN-authorise their own devices)
 - `device` — PIN flow, 365-day expiry, read-only (catalog/download/register)
-- `ci` — PIN flow or admin-created API token, 90-day expiry, write (upload/publish/push-refresh)
+- `ci` — PIN flow or admin-created API token, 90-day expiry, write (create projects unless project-scoped, upload/publish/push-refresh)
 
 ## Database
 

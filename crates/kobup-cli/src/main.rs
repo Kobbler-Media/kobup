@@ -2,6 +2,7 @@ mod commands;
 mod config;
 mod dex_metadata;
 mod http;
+mod projects;
 
 use clap::{Parser, Subcommand};
 
@@ -19,7 +20,7 @@ struct Cli {
 enum Commands {
     /// Authenticate with a Kobup server via PIN flow
     Login,
-    /// Initialize a project in the current directory
+    /// Create a project on the server (or link an existing one) and write .kobup.json here
     Init(commands::init::InitArgs),
     /// Push APK(s) to Kobup
     Push(commands::push::PushArgs),

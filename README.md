@@ -52,8 +52,8 @@ The admin user is created on first boot from `ADMIN_EMAIL` / `ADMIN_BOOTSTRAP_PA
    ```bash
    cargo install --path crates/kobup-cli
    kobup login                                  # prints a PIN; enter it under "Login CLI" in the web UI
-   kobup init --slug my-app                     # writes .kobup.json in the current directory
-   kobup push app-release.apk                   # upload + release + publish + notify
+   kobup init --project my-app                  # creates or links the project, writes .kobup.json
+   kobup push --apk app-release.apk --publish --push-refresh
    ```
 4. **Pair a device**: install the Kobup Android app, which displays a 6-digit PIN. Enter that PIN in the web UI. The device then pulls the catalog and installs updates; FCM push (if configured) makes it immediate rather than on the next poll.
 
@@ -132,10 +132,10 @@ PIN pairing (device and `kobup login`) goes through an external relay, the publi
 
 ```
 kobup login                      Print a PIN; enter it under "Login CLI" in the web UI to authenticate
-kobup init --slug <slug>         Link the current directory to a project (.kobup.json)
-kobup push <file.apk>            Upload, create release, publish, notify devices
+kobup init --project <slug>      Create the project, or link an existing one (.kobup.json)
+kobup push --apk <file.apk>      Upload and create a release; --publish makes it live, --push-refresh notifies devices
 kobup push --apk a.apk --apk b.apk   Several APKs (e.g. ABI splits) as one release
-kobup push <file.apk> --channel beta
+kobup push --apk <file.apk> --channel beta
 kobup push-refresh               Trigger an FCM push without uploading
 kobup status                     Server connectivity and auth status
 kobup doctor                     Validate local config and credentials
@@ -168,7 +168,7 @@ kobup doctor                     Validate local config and credentials
 |---|---|---|---|
 | `admin` | Email + password login in the web UI | 30 days | Everything |
 | `device` | PIN pairing from the Android app | 365 days | Read catalog, download, register |
-| `ci` | PIN flow or an admin-created API token | 90 days | Upload, publish, push-refresh |
+| `ci` | PIN flow or an admin-created API token | 90 days | Create projects (unless scoped to one), upload, publish, push-refresh |
 
 Tokens are SHA-256 hashed before storage. The admin session cookie is `kobup_session` (HttpOnly, SameSite=Lax). Login is rate-limited to 5 attempts per minute per IP.
 

@@ -3,7 +3,7 @@ use axum::{
     body::Bytes,
     extract::{Path, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
 
@@ -110,22 +110,16 @@ pub async fn create(
     State(state): State<AppState>,
     _auth: AuthUser,
     Json(payload): Json<CreateProjectRequest>,
-) -> impl IntoResponse {
+) -> Response {
+    get_or_create(&state, payload).await
+}
+
+pub async fn get_or_create(state: &AppState, payload: CreateProjectRequest) -> Response {
     // Idempotent by slug
     if let Ok(Some(existing)) =
         repositories::projects::get_by_slug(&state.pool, &payload.slug).await
     {
-        let channels = repositories::channels::list_by_project(&state.pool, &existing.id)
-            .await
-            .unwrap_or_default();
-        return (
-            StatusCode::OK,
-            Json(ProjectDetailResponse {
-                project: existing.into(),
-                channels: channels.into_iter().map(Into::into).collect(),
-            }),
-        )
-            .into_response();
+        return detail(state, existing).await;
     }
 
     let input = repositories::projects::CreateProjectInput {
@@ -176,7 +170,7 @@ pub async fn get(
     State(state): State<AppState>,
     _auth: SessionUser,
     Path(id): Path<String>,
-) -> impl IntoResponse {
+) -> Response {
     let project = match repositories::projects::get_by_id(&state.pool, &id).await {
         Ok(Some(p)) => p,
         Ok(None) => return (StatusCode::NOT_FOUND, "project not found").into_response(),
@@ -186,6 +180,10 @@ pub async fn get(
         }
     };
 
+    detail(&state, project).await
+}
+
+pub async fn detail(state: &AppState, project: repositories::projects::Project) -> Response {
     let channels = repositories::channels::list_by_project(&state.pool, &project.id)
         .await
         .unwrap_or_default();
