@@ -287,6 +287,11 @@ tr:hover td {
   background: var(--accent-dim);
 }
 
+/* Wide tables scroll inside their own box on small screens */
+.table-scroll {
+  overflow-x: auto;
+}
+
 /* Token display */
 .token-display {
   background: var(--accent-dim);

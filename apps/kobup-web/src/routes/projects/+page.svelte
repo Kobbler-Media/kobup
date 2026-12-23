@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { listProjects } from '#lib/api/client.js';
+  import AppIcon from '#lib/components/AppIcon.svelte';
   import type { Project } from '#lib/types.js';
   import { isAdmin } from '#lib/session.svelte.js';
 
@@ -46,13 +47,7 @@
     {#each projects as project (project.id)}
       <a href="/projects/{project.id}" class="project-card">
         <div class="project-card-header">
-          {#if project.iconUrl}
-            <img src={project.iconUrl} alt="" class="project-icon" />
-          {:else}
-            <div class="project-icon-placeholder">
-              {project.name.charAt(0).toUpperCase()}
-            </div>
-          {/if}
+          <AppIcon iconUrl={project.iconUrl} name={project.name} />
           <div class="project-card-title">
             <h3>{project.name}</h3>
             <span class="project-slug">{project.slug}</span>
@@ -106,28 +101,6 @@
     display: flex;
     align-items: center;
     gap: 12px;
-  }
-
-  .project-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    object-fit: cover;
-    flex-shrink: 0;
-  }
-
-  .project-icon-placeholder {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--accent-dim);
-    color: var(--accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    font-size: 16px;
-    flex-shrink: 0;
   }
 
   .project-card-title {

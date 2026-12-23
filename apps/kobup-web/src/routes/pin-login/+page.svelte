@@ -1,9 +1,14 @@
 <script lang="ts">
   import { pinLoginDevice, pinLoginCli } from '#lib/api/client.js';
+  import { page } from '$app/state';
   import { isAdmin } from '#lib/session.svelte.js';
 
-  let loginType = $state<'device' | 'cli'>('device');
-  let pin = $state('');
+  // Devices and the CLI link here with their PIN filled in, so approving is one tap.
+  const linkedPin = page.url.searchParams.get('pin') ?? '';
+  const linkedCli = page.url.searchParams.get('type') === 'cli';
+
+  let loginType = $state<'device' | 'cli'>(linkedCli ? 'cli' : 'device');
+  let pin = $state(linkedPin);
   let apiUrl = $state(typeof window !== 'undefined' ? window.location.origin : '');
   let error = $state('');
   let message = $state('');
@@ -36,7 +41,13 @@
 </div>
 
 <form onsubmit={handleSubmit} class="card pin-form">
-  <p class="hint">Enter the PIN shown on a device or CLI to authorize it with this server.</p>
+  <p class="hint">
+    {#if linkedPin}
+      Only approve this if the same PIN is on a screen in front of you right now.
+    {:else}
+      Enter the PIN shown on a device or CLI to authorize it with this server.
+    {/if}
+  </p>
 
   {#if isAdmin()}
     <div class="type-toggle">
@@ -95,13 +106,24 @@
 <style>
   .pin-form {
     max-width: 420px;
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+  }
+
+  .pin-form > * {
+    width: 100%;
+    margin: 0;
+  }
+
+  .pin-form > button[type='submit'] {
+    width: auto;
   }
 
   .hint {
     font-size: 13px;
     color: var(--muted);
     line-height: 1.5;
-    margin-bottom: 4px;
   }
 
   .type-toggle {
@@ -114,6 +136,8 @@
 
   .toggle-btn {
     flex: 1;
+    justify-content: center;
+    border-radius: 0;
     padding: 8px 16px;
     background: transparent;
     border: none;

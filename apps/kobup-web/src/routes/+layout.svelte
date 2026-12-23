@@ -3,14 +3,20 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { me, login, logout as apiLogout } from '#lib/api/client.js';
-  import { ApiError } from '#lib/api/client.js';
+  import {
+    passkeysSupported,
+    passkeyUsedHere,
+    signInWithPasskey,
+    wasDismissed
+  } from '#lib/passkeys.js';
+  import type { LoginResponse } from '#lib/types.js';
   import { session } from '#lib/session.svelte.js';
   import '../app.css';
 
   let { children } = $props();
 
   // Routes that render standalone, without the admin auth shell or login gate.
-  const PUBLIC_PATHS = ['/get'];
+  const PUBLIC_PATHS = ['/get', '/share'];
   function pathIsPublic(path: string): boolean {
     return PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + '/'));
   }
@@ -27,6 +33,9 @@
   let loginPassword = $state('');
   let loginError = $state('');
   let loginLoading = $state(false);
+
+  const passkeys = passkeysSupported();
+  let passkeyFirst = $state(passkeys && passkeyUsedHere());
 
   const allNavLinks = [
     {
@@ -72,13 +81,12 @@
     return page.url.pathname === href || page.url.pathname.startsWith(href + '/');
   }
 
-  async function handleLogin(e: Event) {
-    e.preventDefault();
+  // Signing in happens in place, so a link to any page still lands there afterwards.
+  async function signIn(attempt: () => Promise<LoginResponse>) {
     loginError = '';
     loginLoading = true;
     try {
-      await login(loginEmail, loginPassword);
-      const resp = await me();
+      const resp = await attempt();
       authed = true;
       userEmail = resp.email;
       session.role = resp.role;
@@ -88,10 +96,15 @@
         goto('/projects', { replace: true });
       }
     } catch (err) {
-      loginError = err instanceof Error ? err.message : 'Login failed';
+      if (!wasDismissed(err)) loginError = err instanceof Error ? err.message : 'Login failed';
     } finally {
       loginLoading = false;
     }
+  }
+
+  function handleLogin(e: Event) {
+    e.preventDefault();
+    signIn(() => login(loginEmail, loginPassword));
   }
 
   async function handleLogout() {
@@ -101,6 +114,7 @@
       // ignore
     }
     menuOpen = false;
+    passkeyFirst = passkeys && passkeyUsedHere();
     authed = false;
     userEmail = '';
     session.role = null;
@@ -115,16 +129,8 @@
       authed = true;
       userEmail = resp.email;
       session.role = resp.role;
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        if (
-          page.url.pathname !== '/login' &&
-          page.url.pathname !== '/' &&
-          !pathIsPublic(page.url.pathname)
-        ) {
-          goto('/login');
-        }
-      }
+    } catch {
+      // Not signed in: the login form shows instead of the page.
     } finally {
       hydrated = true;
     }
@@ -143,6 +149,17 @@
       Sign out
     </button>
   </div>
+{/snippet}
+
+{#snippet passkeyButton()}
+  <button
+    type="button"
+    class={['login-btn', { alt: !passkeyFirst }]}
+    disabled={loginLoading}
+    onclick={() => signIn(signInWithPasskey)}
+  >
+    Sign in with a passkey
+  </button>
 {/snippet}
 
 {#if isPublic}
@@ -164,7 +181,10 @@
           </svg>
         </button>
       {/if}
-      <a href="/projects" class="brand">Kobup</a>
+      <a href="/projects" class="brand">
+        <img src="/favicon.svg" alt="" width="28" height="28" />
+        Kobup
+      </a>
       <div class="topbar-actions">
         {#if authed}
           <button class="icon-btn" type="button" aria-label="Toggle theme" onclick={toggleTheme}>
@@ -210,7 +230,7 @@
           <div class="login-wrapper">
             <div class="login-card">
               <div class="login-brand">
-                <span class="brand-mark">K</span>
+                <img src="/favicon.svg" alt="" width="40" height="40" />
                 <span class="brand-text">Kobup</span>
               </div>
               <p class="login-subtitle">Sign in to your account</p>
@@ -219,12 +239,18 @@
                 <p class="login-error">{loginError}</p>
               {/if}
 
+              {#if passkeyFirst}
+                {@render passkeyButton()}
+                <p class="login-divider">or use your password</p>
+              {/if}
+
               <form onsubmit={handleLogin}>
                 <div class="login-field">
                   <label for="login-email">Email</label>
                   <input
                     id="login-email"
                     type="email"
+                    autocomplete="username"
                     bind:value={loginEmail}
                     required
                     placeholder="you@example.com"
@@ -235,15 +261,25 @@
                   <input
                     id="login-password"
                     type="password"
+                    autocomplete="current-password"
                     bind:value={loginPassword}
                     required
                     placeholder="Enter password"
                   />
                 </div>
-                <button type="submit" class="login-btn" disabled={loginLoading}>
+                <button
+                  type="submit"
+                  class={['login-btn', { alt: passkeyFirst }]}
+                  disabled={loginLoading}
+                >
                   {loginLoading ? 'Signing in...' : 'Sign In'}
                 </button>
               </form>
+
+              {#if passkeys && !passkeyFirst}
+                <p class="login-divider">or</p>
+                {@render passkeyButton()}
+              {/if}
             </div>
           </div>
         {:else}
@@ -412,6 +448,9 @@
   }
 
   .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
     font-family: inherit;
     font-size: 24px;
     font-weight: 700;
@@ -682,19 +721,6 @@
     margin-bottom: 6px;
   }
 
-  .brand-mark {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: var(--accent);
-    color: #1d130c;
-    font-weight: 700;
-    font-size: 18px;
-  }
-
   .brand-text {
     font-weight: 700;
     font-size: 20px;
@@ -748,27 +774,12 @@
     justify-content: center;
     margin-top: 4px;
     padding: 12px 20px;
-    border-radius: 14px;
-    background: var(--accent);
-    color: #1d130c;
-    font-weight: 700;
-    font-size: 14px;
-    cursor: pointer;
-    border: none;
-    font-family: inherit;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .login-btn:hover {
-    filter: brightness(1.1);
-  }
-
-  .login-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    filter: none;
+  .login-divider {
+    margin: 14px 0 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
   }
 </style>

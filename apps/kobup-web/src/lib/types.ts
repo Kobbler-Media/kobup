@@ -22,6 +22,7 @@ export interface Project {
   defaultChannel: string;
   sourceType: string;
   iconUrl: string | null;
+  iconCustom: boolean;
   maxReleasesPerChannel: number | null;
   createdAt: string;
   updatedAt: string;
@@ -119,4 +120,51 @@ export interface UpdateProjectInput {
   description?: string;
   packageName?: string;
   maxReleasesPerChannel?: number | null;
+}
+
+export interface ShareLink {
+  id: string;
+  name: string;
+  channel: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface SharedDownload {
+  url: string;
+  sizeBytes: number;
+  sha256: string;
+  minSdk: number | null;
+  supportedAbis: string[];
+  isUniversal: boolean;
+}
+
+export interface SharedProject {
+  name: string;
+  description: string;
+  packageName: string;
+  iconUrl: string | null;
+  release: {
+    versionName: string;
+    versionCode: number;
+    releaseNotes: string | null;
+    publishedAt: string | null;
+    downloads: SharedDownload[];
+  } | null;
+}
+
+export interface Passkey {
+  id: string;
+  name: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+// lib.dom types toJSON() but not its result.
+export type PasskeyJson = ReturnType<PublicKeyCredential['toJSON']>;
+
+export interface PasskeyChallenge<T> {
+  challengeId: string;
+  options: { publicKey: T };
 }

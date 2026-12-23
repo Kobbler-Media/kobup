@@ -12,10 +12,20 @@ import type {
   ApiToken,
   User,
   Role,
-  LatestRelease
+  LatestRelease,
+  Passkey,
+  PasskeyChallenge,
+  PasskeyJson,
+  SharedProject,
+  ShareLink
 } from '#lib/types.js';
 
 const apiBase = import.meta.env.VITE_API_BASE_URL || '';
+
+/** Resolves a server-relative path such as an icon URL. */
+export function assetUrl(path: string): string {
+  return `${apiBase}${path}`;
+}
 
 function buildQueryString(
   params: Record<string, string | number | boolean | undefined | null>
@@ -128,6 +138,48 @@ export async function resetUserPassword(userId: string, password: string): Promi
   return request(`/api/v1/admin/users/${userId}/password`, {
     method: 'PUT',
     body: JSON.stringify({ password })
+  });
+}
+
+// Passkeys
+export async function listPasskeys(): Promise<Passkey[]> {
+  return request('/api/v1/admin/passkeys');
+}
+
+export async function deletePasskey(id: string): Promise<void> {
+  return request(`/api/v1/admin/passkeys/${id}`, { method: 'DELETE' });
+}
+
+export async function startPasskeyRegistration(): Promise<
+  PasskeyChallenge<PublicKeyCredentialCreationOptionsJSON>
+> {
+  return request('/api/v1/admin/passkeys/register/start', { method: 'POST' });
+}
+
+export async function finishPasskeyRegistration(
+  challengeId: string,
+  name: string,
+  credential: PasskeyJson
+): Promise<void> {
+  return request('/api/v1/admin/passkeys/register/finish', {
+    method: 'POST',
+    body: JSON.stringify({ challengeId, name, credential })
+  });
+}
+
+export async function startPasskeyLogin(): Promise<
+  PasskeyChallenge<PublicKeyCredentialRequestOptionsJSON>
+> {
+  return request('/api/v1/admin/login/passkey/start', { method: 'POST' });
+}
+
+export async function finishPasskeyLogin(
+  challengeId: string,
+  credential: PasskeyJson
+): Promise<LoginResponse> {
+  return request('/api/v1/admin/login/passkey/finish', {
+    method: 'POST',
+    body: JSON.stringify({ challengeId, credential })
   });
 }
 
@@ -270,6 +322,34 @@ export async function uploadProjectIcon(projectId: string, file: File): Promise<
     const text = await response.text().catch(() => '');
     throw new ApiError(response.status, text || `Upload failed: ${response.status}`);
   }
+}
+
+export async function resetProjectIcon(projectId: string): Promise<void> {
+  return request(`/api/v1/admin/projects/${projectId}/icon`, { method: 'DELETE' });
+}
+
+// Share links
+export async function listShareLinks(projectId: string): Promise<ShareLink[]> {
+  return request(`/api/v1/admin/projects/${projectId}/share-links`);
+}
+
+export async function createShareLink(
+  projectId: string,
+  link: { name: string; channelId: string; expiresInDays: number | null }
+): Promise<{ id: string; token: string }> {
+  return request(`/api/v1/admin/projects/${projectId}/share-links`, {
+    method: 'POST',
+    body: JSON.stringify(link)
+  });
+}
+
+export async function deleteShareLink(id: string): Promise<void> {
+  return request(`/api/v1/admin/share-links/${id}`, { method: 'DELETE' });
+}
+
+// Public: a shared project (the token is the only credential)
+export async function getSharedProject(token: string): Promise<SharedProject> {
+  return request(`/api/v1/share/${encodeURIComponent(token)}`);
 }
 
 // Public: latest published release for a project (no auth required)

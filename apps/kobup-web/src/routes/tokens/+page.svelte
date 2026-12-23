@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { listTokens, createToken, revokeToken, listProjects } from '#lib/api/client.js';
+  import { formatDate } from '#lib/format.js';
   import type { ApiToken, Project } from '#lib/types.js';
 
   let tokens = $state<ApiToken[]>([]);
@@ -26,6 +27,11 @@
       loading = false;
     }
   });
+
+  function projectName(id: string | null): string {
+    if (!id) return 'All';
+    return projects.find((p) => p.id === id)?.name ?? id;
+  }
 
   async function handleCreate(e: Event) {
     e.preventDefault();
@@ -130,8 +136,8 @@
       {#each tokens as token (token.id)}
         <tr>
           <td><strong>{token.name}</strong></td>
-          <td class="text-muted">{token.projectId ?? 'All'}</td>
-          <td class="text-muted">{new Date(token.createdAt).toLocaleDateString()}</td>
+          <td class="text-muted">{projectName(token.projectId)}</td>
+          <td class="text-muted">{formatDate(token.createdAt)}</td>
           <td>
             {#if token.revokedAt}
               <span class="badge danger">Revoked</span>

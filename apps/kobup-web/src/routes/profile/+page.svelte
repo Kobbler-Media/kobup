@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { me, changeEmail, changePassword } from '#lib/api/client.js';
+  import Passkeys from '#lib/components/Passkeys.svelte';
   import type { MeResponse } from '#lib/types.js';
 
   let user = $state<MeResponse | null>(null);
@@ -85,7 +86,7 @@
   <p class="error">{error}</p>
 {/if}
 {#if message}
-  <p class="text-success">{message}</p>
+  <p class="success">{message}</p>
 {/if}
 
 {#if user}
@@ -125,13 +126,21 @@
   </div>
 {/if}
 
+<Passkeys />
+
 <h2>Change Password</h2>
 
 <form onsubmit={handleChangePassword} class="card" style="max-width: 400px;">
   <div class="form-group">
     <label for="currentPw">
       Current Password
-      <input id="currentPw" type="password" bind:value={currentPassword} required />
+      <input
+        id="currentPw"
+        type="password"
+        autocomplete="current-password"
+        bind:value={currentPassword}
+        required
+      />
     </label>
   </div>
   <div class="form-group">
@@ -140,6 +149,7 @@
       <input
         id="newPw"
         type="password"
+        autocomplete="new-password"
         bind:value={newPassword}
         required
         minlength={8}
@@ -150,7 +160,14 @@
   <div class="form-group">
     <label for="confirmPw">
       Confirm New Password
-      <input id="confirmPw" type="password" bind:value={confirmPassword} required minlength={8} />
+      <input
+        id="confirmPw"
+        type="password"
+        autocomplete="new-password"
+        bind:value={confirmPassword}
+        required
+        minlength={8}
+      />
     </label>
   </div>
   <button type="submit" disabled={passwordSaving}>

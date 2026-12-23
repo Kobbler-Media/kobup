@@ -1,5 +1,66 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#1A73E8"/>
-  <path d="M16 8 L16 20 M11 15 L16 10 L21 15" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <line x1="10" y1="23" x2="22" y2="23" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72">
+  <defs>
+    <linearGradient
+      id="bg"
+      x1="18"
+      y1="18"
+      x2="90"
+      y2="90"
+      gradientUnits="userSpaceOnUse"
+    >
+      <stop offset="0" stop-color="#1f5f6b" />
+      <stop offset="1" stop-color="#14213d" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="url(#bg)" />
+  <g
+    transform="translate(0 0) rotate(-14 54 54) translate(54 54) scale(0.82) translate(-54 -54)"
+  >
+    <path
+      fill="#fff4e3"
+      d="M45,57C33,58 22,51 17,38C24,42 30,43 34,42C28,38 24,32 23,24C30,32 38,36 46,38Z"
+    />
+    <path
+      fill="#f0cfa8"
+      d="M45,57C38,55 32,51 28.500,46.500C34,48 40,47.500 45,46Z"
+    />
+    <path
+      fill="#d9824a"
+      d="M41,29H59C60.500,29 61.500,30 61.700,31.500L63,43C63.500,47 66,49.500 70,51L77,53.500C82,55.500 85,59 85,64V67H41Z"
+    />
+    <path fill="#b9622f" d="M41,29H50C47,41 48,55 56,67H41Z" />
+    <path
+      fill="#ffd9a0"
+      d="M41,27H59.500C61.500,27 63,28.500 63,30.500V31.500C63,33 62,34 60.500,34H41C39.300,34 38,32.700 38,31V30C38,28.300 39.300,27 41,27Z"
+    />
+    <path
+      fill="#ffd9a0"
+      d="M75,52.800L77,53.500C82,55.500 85,59 85,64V67H72C71,61 72,56 75,52.800Z"
+    />
+    <path
+      fill="#fff4e3"
+      d="M40,66H86C87.700,66 89,67.300 89,69C89,72.300 86.300,75 83,75H62L59,72H55V75H42C39.200,75 37,72.800 37,70V69C37,67.300 38.300,66 40,66Z"
+    />
+    <path
+      fill="none"
+      stroke="#fff4e3"
+      stroke-width="2.6"
+      stroke-linecap="round"
+      d="M57,40L64,39"
+    />
+    <path
+      fill="none"
+      stroke="#fff4e3"
+      stroke-width="2.6"
+      stroke-linecap="round"
+      d="M58,45.500L65.500,44"
+    />
+    <path
+      fill="none"
+      stroke="#fff4e3"
+      stroke-width="2.6"
+      stroke-linecap="round"
+      d="M61,50.500L68.500,48.200"
+    />
+  </g>
 </svg>

@@ -27,7 +27,9 @@ module.exports = [
       '@typescript-eslint': tsPlugin
     },
     rules: {
-      ...tsPlugin.configs.recommended.rules
+      ...tsPlugin.configs.recommended.rules,
+      // svelte-check covers this, and knows the DOM's types.
+      'no-undef': 'off'
     }
   },
   {

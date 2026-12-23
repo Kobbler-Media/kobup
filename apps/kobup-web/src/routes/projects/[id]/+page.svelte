@@ -12,9 +12,13 @@
     publishRelease,
     deleteRelease,
     pushRefresh,
-    uploadProjectIcon
+    uploadProjectIcon,
+    resetProjectIcon
   } from '#lib/api/client.js';
   import { goto } from '$app/navigation';
+  import AppIcon from '#lib/components/AppIcon.svelte';
+  import ShareLinks from '#lib/components/ShareLinks.svelte';
+  import { formatDate, formatSize } from '#lib/format.js';
   import type { ProjectDetail, Release } from '#lib/types.js';
   import { isAdmin } from '#lib/session.svelte.js';
 
@@ -202,6 +206,23 @@
     }
   }
 
+  async function handleIconReset() {
+    if (!project) return;
+    error = '';
+    message = '';
+    try {
+      await resetProjectIcon(project.id);
+      message = 'Using the icon from the APK.';
+      await loadData();
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Failed to reset the icon';
+    }
+  }
+
+  function channelName(id: string): string {
+    return project?.channels.find((c) => c.id === id)?.name ?? id;
+  }
+
   async function handlePushRefresh() {
     if (!project) return;
     error = '';
@@ -222,20 +243,14 @@
 {:else if project}
   <div class="page-header">
     <div class="project-header-left">
-      {#if project.iconUrl}
-        <img src={project.iconUrl} alt="Project icon" class="project-icon" />
-      {:else}
-        <div class="project-icon-placeholder">
-          {project.name.charAt(0).toUpperCase()}
-        </div>
-      {/if}
+      <AppIcon iconUrl={project.iconUrl} name={project.name} size={56} />
       <div>
         <h1>{project.name}</h1>
         <span class="project-slug">{project.slug}</span>
       </div>
       {#if isAdmin()}
         <label class="icon-upload-label">
-          {uploadingIcon ? 'Uploading...' : project.iconUrl ? 'Change icon' : 'Add icon'}
+          {uploadingIcon ? 'Uploading...' : 'Change icon'}
           <input
             type="file"
             accept="image/png,image/jpeg"
@@ -244,6 +259,9 @@
             disabled={uploadingIcon}
           />
         </label>
+        {#if project.iconCustom}
+          <button class="ghost compact" onclick={handleIconReset}>Use the APK's icon</button>
+        {/if}
       {/if}
     </div>
     {#if isAdmin()}
@@ -338,66 +356,75 @@
     </section>
   {/if}
 
+  {#if isAdmin()}
+    <ShareLinks {project} />
+  {/if}
+
   <!-- Releases -->
   <section>
     <h2>Releases</h2>
     {#if releases.length === 0}
       <p class="text-muted text-sm">No releases yet.</p>
     {:else}
-      <table>
-        <thead>
-          <tr>
-            <th>Version</th>
-            <th>Code</th>
-            <th>Channel</th>
-            <th>APKs</th>
-            <th>Status</th>
-            <th>Created</th>
-            {#if isAdmin()}<th>Actions</th>{/if}
-          </tr>
-        </thead>
-        <tbody>
-          {#each releases as release (release.id)}
+      <div class="table-scroll">
+        <table>
+          <thead>
             <tr>
-              <td><strong>{release.versionName}</strong></td>
-              <td>{release.versionCode}</td>
-              <td>{release.channelId}</td>
-              <td class="text-sm">
-                {#each release.artifacts as artifact (artifact.id)}
-                  <div title={artifact.fileName}>
-                    {artifact.isUniversal
-                      ? 'universal'
-                      : artifact.supportedAbis.join(', ') || 'no native code'}
-                    <span class="text-muted">· {(artifact.sizeBytes / 1048576).toFixed(1)} MB</span>
-                  </div>
-                {/each}
-              </td>
-              <td>
-                {#if release.publishedAt}
-                  <span class="badge published">Published</span>
-                {:else}
-                  <span class="badge draft">Draft</span>
-                {/if}
-              </td>
-              <td class="text-muted">{new Date(release.createdAt).toLocaleDateString()}</td>
-              {#if isAdmin()}
-                <td>
-                  <div class="actions">
-                    {#if !release.publishedAt}
-                      <button class="compact" onclick={() => handlePublish(release.id)}>
-                        Publish
-                      </button>
-                    {/if}
-                    <button class="danger compact" onclick={() => handleDeleteRelease(release.id)}>
-                      Delete
-                    </button>
-                  </div>
-                </td>
-              {/if}
+              <th>Version</th>
+              <th>Code</th>
+              <th>Channel</th>
+              <th>APKs</th>
+              <th>Status</th>
+              <th>Created</th>
+              {#if isAdmin()}<th>Actions</th>{/if}
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each releases as release (release.id)}
+              <tr>
+                <td><strong>{release.versionName}</strong></td>
+                <td>{release.versionCode}</td>
+                <td>{channelName(release.channelId)}</td>
+                <td class="text-sm">
+                  {#each release.artifacts as artifact (artifact.id)}
+                    <div title={artifact.fileName}>
+                      {artifact.isUniversal
+                        ? 'universal'
+                        : artifact.supportedAbis.join(', ') || 'no native code'}
+                      <span class="text-muted">· {formatSize(artifact.sizeBytes)}</span>
+                    </div>
+                  {/each}
+                </td>
+                <td>
+                  {#if release.publishedAt}
+                    <span class="badge published">Published</span>
+                  {:else}
+                    <span class="badge draft">Draft</span>
+                  {/if}
+                </td>
+                <td class="text-muted">{formatDate(release.createdAt)}</td>
+                {#if isAdmin()}
+                  <td>
+                    <div class="actions">
+                      {#if !release.publishedAt}
+                        <button class="compact" onclick={() => handlePublish(release.id)}>
+                          Publish
+                        </button>
+                      {/if}
+                      <button
+                        class="danger compact"
+                        onclick={() => handleDeleteRelease(release.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </section>
 
@@ -454,26 +481,6 @@
     display: flex;
     align-items: center;
     gap: 14px;
-  }
-
-  .project-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    object-fit: cover;
-  }
-
-  .project-icon-placeholder {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    background: var(--accent-dim);
-    color: var(--accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    font-size: 20px;
   }
 
   .project-slug {
