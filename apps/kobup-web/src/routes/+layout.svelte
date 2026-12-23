@@ -100,6 +100,7 @@
     } catch {
       // ignore
     }
+    menuOpen = false;
     authed = false;
     userEmail = '';
     session.role = null;
@@ -129,6 +130,20 @@
     }
   });
 </script>
+
+{#snippet accountFooter()}
+  <div class="sidebar-footer">
+    <a href="/profile" class="sidebar-email" onclick={() => (menuOpen = false)}>{userEmail}</a>
+    <button class="logout-btn" type="button" onclick={handleLogout}>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+        <path
+          d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"
+        ></path>
+      </svg>
+      Sign out
+    </button>
+  </div>
+{/snippet}
 
 {#if isPublic}
   <div class="public-shell">
@@ -184,16 +199,7 @@
               </a>
             {/each}
           </nav>
-          <div class="sidebar-footer">
-            <a href="/profile" class="sidebar-email">{userEmail}</a>
-            <button class="logout-btn" type="button" onclick={handleLogout} title="Sign out">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                <path
-                  d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"
-                ></path>
-              </svg>
-            </button>
-          </div>
+          {@render accountFooter()}
         </aside>
       {/if}
 
@@ -270,9 +276,7 @@
         </a>
       {/each}
     </nav>
-    <div class="sidebar-footer">
-      <span class="sidebar-email">{userEmail}</span>
-    </div>
+    {@render accountFooter()}
   </aside>
 {/if}
 
@@ -538,8 +542,10 @@
     cursor: pointer;
     padding: 4px;
     border-radius: 6px;
+    font-size: 12px;
     display: flex;
     align-items: center;
+    gap: 6px;
     transition: color 0.15s;
     flex-shrink: 0;
   }
@@ -633,18 +639,10 @@
     font-weight: 600;
   }
 
-  .mobile-sidebar .sidebar-footer {
-    padding: 14px 16px;
-    border-top: 1px solid var(--ring);
-  }
-
-  .mobile-sidebar .sidebar-email {
-    font-size: 12px;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    display: block;
+  .mobile-sidebar .sidebar-email,
+  .mobile-sidebar .logout-btn {
+    padding: 12px 4px;
+    font-size: 13px;
   }
 
   /* ===== Loading card ===== */
