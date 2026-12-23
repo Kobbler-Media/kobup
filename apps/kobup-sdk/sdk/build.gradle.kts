@@ -4,7 +4,9 @@ plugins {
 
 android {
     namespace = "com.kobup.sdk"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         minSdk = 24
     }
@@ -18,7 +20,7 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.18.0")
-    implementation("androidx.activity:activity-ktx:1.13.0")
-    implementation("com.google.android.material:material:1.13.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.activity:activity-ktx:1.13.1")
+    implementation("com.google.android.material:material:1.14.0")
 }

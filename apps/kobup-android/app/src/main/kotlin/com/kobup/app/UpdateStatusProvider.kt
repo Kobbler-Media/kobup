@@ -84,9 +84,9 @@ class UpdateStatusProvider : ContentProvider() {
                     }
 
                     if (serverVersionCode > installedVersionCode) {
-                        cursor.addRow(arrayOf("available", serverVersionName, serverVersionCode))
+                        cursor.addRow(arrayOf<Any?>("available", serverVersionName, serverVersionCode))
                     } else {
-                        cursor.addRow(arrayOf("up_to_date", serverVersionName, serverVersionCode))
+                        cursor.addRow(arrayOf<Any?>("up_to_date", serverVersionName, serverVersionCode))
                     }
                     break
                 }
