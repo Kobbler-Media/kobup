@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Update
@@ -56,6 +55,7 @@ import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.repository.AppRepository
 import com.kobup.app.service.InstallResultReceiver
 import com.kobup.app.service.InstallService
+import com.kobup.app.ui.components.AppIcon
 import com.kobup.app.ui.components.rememberInstalledPackagesVersion
 import com.kobup.app.ui.components.requestFocusSafely
 import com.kobup.app.ui.components.tvFocusable
@@ -225,12 +225,7 @@ fun AppDetailScreen(
                 .verticalScroll(rememberScrollState()),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Android,
-                    contentDescription = null,
-                    modifier = Modifier.size(if (isTv) 80.dp else 64.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                AppIcon(item, if (isTv) 80.dp else 64.dp)
                 Spacer(Modifier.width(if (isTv) 24.dp else 16.dp))
                 Column {
                     Text(

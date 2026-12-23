@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,16 +33,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kobup.app.ui.components.QrCode
 import com.kobup.app.ui.components.requestFocusSafely
 import com.kobup.app.ui.components.tvFocusable
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.repository.AppRepository
 import com.kobup.app.service.PinService
+import com.kobup.app.service.pinApprovalUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -48,7 +53,6 @@ import kotlinx.coroutines.withContext
 enum class SetupStep {
     CREATING_PIN,
     SHOWING_PIN,
-    WAITING_FOR_CLAIM,
     REGISTERING_DEVICE,
     CHECK_PERMISSIONS,
     DONE,
@@ -67,6 +71,7 @@ fun SetupScreen(
 
     var step by remember { mutableStateOf(SetupStep.CREATING_PIN) }
     var pin by remember { mutableStateOf("") }
+    var lastServer by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
 
@@ -82,6 +87,7 @@ fun SetupScreen(
     // Restarts when `attempt` changes (i.e. user taps Retry)
     LaunchedEffect(attempt) {
         try {
+            lastServer = prefs.getLastServerUrl()
             val createdPin = withContext(Dispatchers.IO) { pinService.createPin() }
             pin = createdPin
             step = SetupStep.SHOWING_PIN
@@ -143,42 +149,8 @@ fun SetupScreen(
                     }
                 }
 
-                SetupStep.SHOWING_PIN, SetupStep.WAITING_FOR_CLAIM -> {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = "Setup",
-                            style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
-                        )
-                        Spacer(Modifier.height(if (isTv) 32.dp else 24.dp))
-                        Text(
-                            text = "Enter this PIN in the Kobup web admin:",
-                            style = if (isTv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(if (isTv) 32.dp else 24.dp))
-                        Text(
-                            text = pin,
-                            // Sized so a 10-character pin still fits a phone;
-                            // pin length is server-side config, not a constant.
-                            fontSize = if (isTv) 44.sp else 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 4.sp,
-                            maxLines = 1,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.height(32.dp))
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Waiting for confirmation...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                SetupStep.SHOWING_PIN -> {
+                    PinStep(isTv, pin, lastServer?.let { pinApprovalUrl(it, pin) }, actionFocusRequester)
                 }
 
                 SetupStep.REGISTERING_DEVICE -> {
@@ -271,6 +243,65 @@ fun SetupScreen(
                     CircularProgressIndicator()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PinStep(isTv: Boolean, pin: String, approvalUrl: String?, focusRequester: FocusRequester) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(48.dp),
+    ) {
+        if (isTv && approvalUrl != null) {
+            QrCode(approvalUrl, description = "Link to approve this device", size = 220.dp)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = if (approvalUrl != null) "Welcome back" else "Setup",
+                style = if (isTv) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+            )
+            Spacer(Modifier.height(if (isTv) 32.dp else 24.dp))
+            if (!isTv && approvalUrl != null) {
+                Button(
+                    onClick = { uriHandler.openUri(approvalUrl) },
+                    modifier = Modifier.heightIn(min = 48.dp).focusRequester(focusRequester),
+                ) {
+                    Text("Approve in browser")
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+            Text(
+                text = when {
+                    approvalUrl == null -> "Enter this PIN in the Kobup web admin:"
+                    isTv -> "Scan the code with your phone, or enter this PIN in the Kobup web admin:"
+                    else -> "Or enter this PIN in the Kobup web admin:"
+                },
+                style = if (isTv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 480.dp),
+            )
+            Spacer(Modifier.height(if (isTv) 32.dp else 24.dp))
+            Text(
+                text = pin,
+                // Sized so a 10-character pin still fits a phone;
+                // pin length is server-side config, not a constant.
+                fontSize = if (isTv) 44.sp else 30.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 4.sp,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(32.dp))
+            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Waiting for confirmation...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

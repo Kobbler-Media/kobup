@@ -62,4 +62,8 @@ class PinService {
     }
 }
 
+/** The web page that approves [pin], with it filled in. */
+fun pinApprovalUrl(serverUrl: String, pin: String): String =
+    "${serverUrl.trimEnd('/')}/pin-login?type=device&pin=$pin"
+
 class PinException(message: String) : Exception(message)

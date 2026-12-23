@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
@@ -57,12 +56,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import coil3.compose.AsyncImage
 import com.kobup.app.data.availableUpdates
 import com.kobup.app.data.hasUpdate
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.repository.AppRepository
+import com.kobup.app.ui.components.AppIcon
 import com.kobup.app.ui.components.rememberInstalledPackagesVersion
 import com.kobup.app.ui.components.requestFocusSafely
 import com.kobup.app.ui.components.tvFocusable
@@ -399,20 +398,7 @@ private fun AppCard(
                     .padding(cardPadding),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (item.iconUrl != null) {
-                        AsyncImage(
-                            model = item.iconUrl,
-                            contentDescription = "${item.name} icon",
-                            modifier = Modifier.size(iconSize),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Android,
-                            contentDescription = null,
-                            modifier = Modifier.size(iconSize),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    AppIcon(item, iconSize)
                     Spacer(Modifier.width(16.dp))
                     Text(
                         text = item.name,
@@ -470,20 +456,7 @@ private fun AppCard(
                     .padding(cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (item.iconUrl != null) {
-                    AsyncImage(
-                        model = item.iconUrl,
-                        contentDescription = "${item.name} icon",
-                        modifier = Modifier.size(iconSize),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Android,
-                        contentDescription = null,
-                        modifier = Modifier.size(iconSize),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                AppIcon(item, iconSize)
                 Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

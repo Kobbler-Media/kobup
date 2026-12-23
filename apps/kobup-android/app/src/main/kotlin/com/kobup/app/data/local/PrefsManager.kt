@@ -18,6 +18,7 @@ class PrefsManager(private val context: Context) {
 
     companion object {
         private val KEY_SERVER_URL = stringPreferencesKey("server_url")
+        private val KEY_LAST_SERVER_URL = stringPreferencesKey("last_server_url")
         private val KEY_AUTH_TOKEN = stringPreferencesKey("auth_token")
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
         private val KEY_CHANNEL = stringPreferencesKey("channel")
@@ -57,6 +58,9 @@ class PrefsManager(private val context: Context) {
     }
 
     suspend fun getServerUrl(): String? = context.dataStore.data.first()[KEY_SERVER_URL]
+    /** The server this device was signed out of, so signing back in can link straight to it. */
+    suspend fun getLastServerUrl(): String? = context.dataStore.data.first()[KEY_LAST_SERVER_URL]
+
     suspend fun getAuthToken(): String? = context.dataStore.data.first()[KEY_AUTH_TOKEN]
     suspend fun getDeviceId(): String? = context.dataStore.data.first()[KEY_DEVICE_ID]
     suspend fun getChannel(): String = context.dataStore.data.first()[KEY_CHANNEL] ?: DEFAULT_CHANNEL
@@ -72,7 +76,11 @@ class PrefsManager(private val context: Context) {
     }
 
     suspend fun clear() {
-        context.dataStore.edit { it.clear() }
+        context.dataStore.edit { prefs ->
+            val server = prefs[KEY_SERVER_URL]
+            prefs.clear()
+            if (server != null) prefs[KEY_LAST_SERVER_URL] = server
+        }
         sharedPrefs.edit().clear().apply()
     }
 
