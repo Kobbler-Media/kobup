@@ -30,6 +30,17 @@ fn pin_service() -> String {
         .unwrap_or_else(|| "https://pin.biboop.com".into())
 }
 
+/// A server logged into before can be linked to with the PIN filled in.
+fn prompt(pin: &str, server: Option<&str>) -> String {
+    match server {
+        Some(server) => format!(
+            "Approve PIN {pin} at {}/pin-login?type=cli&pin={pin}",
+            server.trim_end_matches('/')
+        ),
+        None => format!("Enter this PIN in the Kobup web admin under PIN Login > CLI: {pin}"),
+    }
+}
+
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let client = http::client()?;
     let pin_service = pin_service();
@@ -44,10 +55,8 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let mut current_pin = resp.pin;
-    println!(
-        "Enter this PIN in the Kobup web admin under 'Login CLI': {}",
-        current_pin
-    );
+    let server = UserConfig::load()?.server;
+    println!("{}", prompt(&current_pin, server.as_deref()));
 
     let spinner = ProgressBar::new_spinner();
     spinner.set_message("Waiting for login...");
@@ -80,10 +89,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .await?;
             current_pin = fresh.pin;
             spinner.set_message(format!("PIN expired. New PIN: {current_pin}"));
-            println!(
-                "PIN expired. Enter new PIN in the Kobup web admin: {}",
-                current_pin
-            );
+            println!("PIN expired. {}", prompt(&current_pin, server.as_deref()));
             continue;
         }
 
@@ -108,6 +114,25 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
             println!("Logged in to {}", login.api_url);
             return Ok(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prompt;
+
+    #[test]
+    fn prompt_links_to_a_known_server() {
+        for (server, expected) in [
+            (
+                Some("https://kobup.example/"),
+                "https://kobup.example/pin-login?type=cli&pin=AB12",
+            ),
+            (None, "PIN Login > CLI: AB12"),
+        ] {
+            let text = prompt("AB12", server);
+            assert!(text.ends_with(expected), "{text}");
         }
     }
 }
