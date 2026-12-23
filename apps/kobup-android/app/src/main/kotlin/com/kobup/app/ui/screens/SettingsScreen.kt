@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kobup.app.BuildConfig
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.service.AutoUpdateWorker
 import com.kobup.app.ui.components.requestFocusSafely
@@ -194,7 +195,7 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(12.dp))
-                    SettingsRow("Version", "0.1.0")
+                    SettingsRow("Version", BuildConfig.VERSION_NAME)
                 }
             }
 
