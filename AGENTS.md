@@ -30,6 +30,9 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - Auth extractors in `routes/mod.rs`: `SessionUser` (any web user), `AuthUser` (admin role), `DeviceAuth` (device), `CiAuth` (CI), `AnyAuth`
 - Tokens SHA-256 hashed before storage, never stored plaintext
 - Session cookie: `kobup_session` (HttpOnly, SameSite=Lax)
+- Passkeys (`src/passkeys.rs`, webauthn-rs) sign in to a normal `session`. The relying party is the first of `KOBUP_WEB_ORIGINS`, else `KOBUP_BASE_URL`; without a domain name there they are off
+- Project icons are rendered from the APK's launcher icon (`src/apk_icon/`) on upload and publish, unless an admin uploaded one (`projects.icon_custom`)
+- Share links (`/share/{token}` in the web UI) show one project channel's latest release without a login
 - PIN login is delegated to an external PIN broker (default `https://pin.biboop.com`, override with `KOBUP_PIN_SERVICE_URL` / `-PpinServiceUrl`), namespace `kobup`
 - Config from env vars via `Config::from_env()`
 - SQLite with WAL mode, foreign keys enabled
@@ -39,7 +42,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 
 ## Auth scopes
 
-- `session` — web password login, 30-day expiry; what it can do depends on the user's role:
+- `session` — web password or passkey login, 30-day expiry; what it can do depends on the user's role:
   `admin` (everything) or `viewer` (browse projects/releases, PIN-authorise their own devices)
 - `device` — PIN flow, 365-day expiry, read-only (catalog/download/register)
 - `ci` — PIN flow or admin-created API token, 90-day expiry, write (create projects unless project-scoped, upload/publish/push-refresh)

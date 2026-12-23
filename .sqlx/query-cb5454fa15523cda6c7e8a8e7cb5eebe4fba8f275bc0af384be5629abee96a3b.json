@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, max_releases_per_channel, created_at, updated_at FROM projects WHERE slug = ?",
+  "query": "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, icon_version, icon_custom as \"icon_custom: bool\", max_releases_per_channel, created_at, updated_at FROM projects WHERE slug = ?",
   "describe": {
     "columns": [
       {
@@ -125,8 +125,30 @@
         }
       },
       {
-        "name": "max_releases_per_channel",
+        "name": "icon_version",
         "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "icon_version"
+          }
+        }
+      },
+      {
+        "name": "icon_custom: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "icon_custom"
+          }
+        }
+      },
+      {
+        "name": "max_releases_per_channel",
+        "ordinal": 13,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -137,7 +159,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 12,
+        "ordinal": 14,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,7 +170,7 @@
       },
       {
         "name": "updated_at",
-        "ordinal": 13,
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -175,8 +197,10 @@
       true,
       true,
       false,
+      true,
+      false,
       false
     ]
   },
-  "hash": "616efbe828989e1f113a85101c617655107827afad9ae55765a784885695173f"
+  "hash": "cb5454fa15523cda6c7e8a8e7cb5eebe4fba8f275bc0af384be5629abee96a3b"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, max_releases_per_channel, created_at, updated_at FROM projects ORDER BY created_at DESC",
+  "query": "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, icon_version, icon_custom as \"icon_custom: bool\", max_releases_per_channel, created_at, updated_at FROM projects WHERE package_name = ?",
   "describe": {
     "columns": [
       {
@@ -125,8 +125,30 @@
         }
       },
       {
-        "name": "max_releases_per_channel",
+        "name": "icon_version",
         "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "icon_version"
+          }
+        }
+      },
+      {
+        "name": "icon_custom: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "icon_custom"
+          }
+        }
+      },
+      {
+        "name": "max_releases_per_channel",
+        "ordinal": 13,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -137,7 +159,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 12,
+        "ordinal": 14,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,7 +170,7 @@
       },
       {
         "name": "updated_at",
-        "ordinal": 13,
+        "ordinal": 15,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -159,7 +181,7 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
@@ -175,8 +197,10 @@
       true,
       true,
       false,
+      true,
+      false,
       false
     ]
   },
-  "hash": "4a9ababdde10dec1fca94e18073d45a3e51081ba87a2a2ab6d3c753d06fcd5ca"
+  "hash": "6fbb83a833008e674a50cfbc5d615e1245988a625c98af1673c9714c60e4a862"
 }

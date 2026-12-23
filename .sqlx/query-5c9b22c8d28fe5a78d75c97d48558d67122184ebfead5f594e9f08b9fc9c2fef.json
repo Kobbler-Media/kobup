@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE passkeys SET credential_json = ?, last_used_at = datetime('now') WHERE credential_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "5c9b22c8d28fe5a78d75c97d48558d67122184ebfead5f594e9f08b9fc9c2fef"
+}

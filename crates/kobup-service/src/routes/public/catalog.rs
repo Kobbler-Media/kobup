@@ -7,6 +7,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
+use crate::repositories::projects::icon_url;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +32,7 @@ struct CatalogRow {
     artifact_sha256: Option<String>,
     artifact_size_bytes: Option<i64>,
     icon_path: Option<String>,
+    icon_version: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -88,7 +90,7 @@ pub async fn catalog(
         "SELECT p.id, p.slug, p.name, p.description, p.package_name, \
          r.version_name, r.version_code, c.name as channel_name, \
          a.id as artifact_id, a.sha256 as artifact_sha256, a.size_bytes as artifact_size_bytes, \
-         p.icon_path \
+         p.icon_path, p.icon_version \
          FROM projects p \
          LEFT JOIN (\
              SELECT r1.* FROM releases r1 \
@@ -164,9 +166,12 @@ pub async fn catalog(
                             state.config.base_url, aid
                         )
                     });
-                    let icon_url = row.icon_path.as_ref().map(|_| {
-                        format!("{}/api/v1/projects/{}/icon", state.config.base_url, row.id)
-                    });
+                    let icon_url = icon_url(
+                        &row.id,
+                        row.icon_path.as_deref(),
+                        row.icon_version.as_deref(),
+                    )
+                    .map(|path| format!("{}{path}", state.config.base_url));
                     CatalogItem {
                         id: row.id,
                         slug: row.slug,

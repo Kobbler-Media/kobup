@@ -3,6 +3,7 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::sync::Arc;
+use webauthn_authenticator_rs::{WebauthnAuthenticator, softpasskey::SoftPasskey};
 
 /// Build a minimal valid Android binary XML representing an AndroidManifest.xml
 /// with the given package name, version code, and version name.
@@ -355,12 +356,15 @@ async fn setup_with(
     configure(&mut config);
 
     let pool_handle = pool.clone();
+    let passkeys = kobup_service::passkeys::Passkeys::new(&config).map(Arc::new);
     let state = AppState {
         pool,
         config: Arc::new(config),
         storage: Arc::new(storage),
         fcm: None,
         login_limiter: Arc::new(RateLimiter::new(5, std::time::Duration::from_secs(60))),
+        passkey_limiter: Arc::new(RateLimiter::new(30, std::time::Duration::from_secs(60))),
+        passkeys,
     };
 
     let app = kobup_service::create_router(state);
@@ -2527,4 +2531,459 @@ async fn test_create_user_rejects_unknown_role() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+// ---------------------------------------------------------------------------
+// Project icons — fixtures are built by tests/fixtures/icon-app/build.sh
+// ---------------------------------------------------------------------------
+
+const ICON_V1: &[u8] = include_bytes!("fixtures/icon-v1.apk");
+const ICON_V2: &[u8] = include_bytes!("fixtures/icon-v2.apk");
+const RED: [u8; 3] = [255, 0, 0];
+const GREEN: [u8; 3] = [0, 255, 0];
+const BLUE: [u8; 3] = [0, 0, 255];
+const WHITE: [u8; 3] = [255, 255, 255];
+const MAGENTA: [u8; 3] = [255, 0, 255];
+
+fn pixel(png: &[u8], x: u32, y: u32) -> [u8; 3] {
+    let image = resvg::tiny_skia::Pixmap::decode_png(png).expect("png");
+    assert_eq!((image.width(), image.height()), (256, 256));
+    let p = image.pixel(x, y).unwrap().demultiply();
+    [p.red(), p.green(), p.blue()]
+}
+
+#[test]
+fn launcher_icons_render_from_their_layers() {
+    let render = |apk| kobup_service::apk_icon::extract(std::io::Cursor::new(apk)).expect("icon");
+
+    // A gradient and a framework colour inside a translated group, over a day-mode colour.
+    let vector = render(ICON_V1);
+    for (x, y, colour) in [(10, 10, RED), (90, 128, BLUE), (160, 128, WHITE)] {
+        assert_eq!(pixel(&vector, x, y), colour, "v1 at {x},{y}");
+    }
+
+    // An inset bitmap over a shape.
+    let bitmap = render(ICON_V2);
+    for (x, y, colour) in [(10, 10, GREEN), (128, 128, MAGENTA)] {
+        assert_eq!(pixel(&bitmap, x, y), colour, "v2 at {x},{y}");
+    }
+}
+
+#[test]
+fn apk_without_an_icon_is_an_error_not_a_panic() {
+    for apk in [
+        create_test_apk("com.example.app", 1, "1.0"),
+        b"not a zip".to_vec(),
+        ICON_V1[..ICON_V1.len() / 2].to_vec(),
+    ] {
+        assert!(kobup_service::apk_icon::extract(std::io::Cursor::new(apk)).is_err());
+    }
+}
+
+async fn project_icon(client: &Client, base_url: &str, token: &str, id: &str) -> Option<Vec<u8>> {
+    let project: Value = client
+        .get(format!("{base_url}/api/v1/admin/projects/{id}"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let url = project["iconUrl"].as_str()?;
+    let resp = client.get(format!("{base_url}{url}")).send().await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    Some(resp.bytes().await.unwrap().to_vec())
+}
+
+#[tokio::test]
+async fn project_icon_follows_the_published_apk_until_one_is_uploaded() {
+    let (client, base_url, token) = setup().await;
+    let project = create_project(&client, &base_url, &token, "icons", "Icons").await;
+    let id = project["id"].as_str().unwrap();
+    let icon = async || project_icon(&client, &base_url, &token, id).await;
+    let publish = async |upload: Value| {
+        let release = upload["release"]["id"].as_str().unwrap().to_string();
+        let resp = client
+            .post(format!(
+                "{base_url}/api/v1/admin/releases/{release}/publish"
+            ))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+    };
+
+    assert!(icon().await.is_none());
+
+    let v1 = upload_apk(&client, &base_url, &token, id, ICON_V1.to_vec()).await;
+    assert_eq!(pixel(&icon().await.unwrap(), 10, 10), RED);
+    publish(v1).await;
+
+    let v2 = upload_apk(&client, &base_url, &token, id, ICON_V2.to_vec()).await;
+    assert_eq!(pixel(&icon().await.unwrap(), 10, 10), RED, "v2 is a draft");
+    publish(v2).await;
+    assert_eq!(pixel(&icon().await.unwrap(), 10, 10), GREEN);
+
+    let icon_endpoint = format!("{base_url}/api/v1/admin/projects/{id}/icon");
+    let resp = client
+        .post(&icon_endpoint)
+        .bearer_auth(&token)
+        .body("custom icon")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    let v3 = create_test_apk("com.example.icon", 3, "3.0");
+    upload_apk(&client, &base_url, &token, id, v3).await;
+    assert_eq!(icon().await.unwrap(), b"custom icon");
+
+    let resp = client
+        .delete(&icon_endpoint)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    assert_eq!(pixel(&icon().await.unwrap(), 10, 10), GREEN);
+}
+
+#[tokio::test]
+async fn icons_are_backfilled_for_existing_projects() {
+    let (client, base_url, token, pool, storage_root) = setup_with_pool().await;
+    let project = create_project(&client, &base_url, &token, "old", "Old").await;
+    let id = project["id"].as_str().unwrap();
+    upload_apk(&client, &base_url, &token, id, ICON_V1.to_vec()).await;
+    kobup_service::repositories::projects::clear_icon(&pool, id)
+        .await
+        .unwrap();
+    assert!(project_icon(&client, &base_url, &token, id).await.is_none());
+
+    kobup_service::project_icons::backfill(&pool, &LocalStorage::new(storage_root)).await;
+
+    assert!(project_icon(&client, &base_url, &token, id).await.is_some());
+}
+
+// ---------------------------------------------------------------------------
+// Share links
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn share_link_opens_the_latest_release_without_a_login() {
+    let (client, base_url, token, pool, _root) = setup_with_pool().await;
+    let project = create_project(&client, &base_url, &token, "shared", "Shared App").await;
+    let id = project["id"].as_str().unwrap();
+    let channel = project["channels"][0]["id"].as_str().unwrap();
+    let links = format!("{base_url}/api/v1/admin/projects/{id}/share-links");
+    let create = async |body: Value| {
+        client
+            .post(&links)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+    };
+    let open = async |share: &str| {
+        client
+            .get(format!("{base_url}/api/v1/share/{share}"))
+            .send()
+            .await
+            .unwrap()
+    };
+
+    let resp = create(json!({"name": "Mum", "channelId": channel, "expiresInDays": 7})).await;
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let created: Value = resp.json().await.unwrap();
+    let share = created["token"].as_str().unwrap();
+
+    let page: Value = open(share).await.json().await.unwrap();
+    assert_eq!(page["name"], "Shared App");
+    assert!(page["release"].is_null());
+
+    upload_apk(&client, &base_url, &token, id, ICON_V1.to_vec()).await;
+    let page: Value = open(share).await.json().await.unwrap();
+    assert!(page["release"].is_null(), "drafts stay private");
+
+    sqlx::query("UPDATE releases SET published_at = datetime('now')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let page: Value = open(share).await.json().await.unwrap();
+    assert_eq!(page["release"]["versionName"], "1.0");
+    let download = page["release"]["downloads"][0]["url"].as_str().unwrap();
+    let download = download.replace("http://localhost", &base_url);
+    let apk = client.get(download).send().await.unwrap();
+    assert_eq!(apk.bytes().await.unwrap(), ICON_V1);
+
+    let listed: Value = client
+        .get(&links)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(listed[0]["name"], "Mum");
+    assert_eq!(listed[0]["channel"], "stable");
+    assert!(listed[0]["lastUsedAt"].is_string());
+    assert!(!listed.to_string().contains(share), "tokens are shown once");
+
+    sqlx::query("UPDATE share_links SET expires_at = datetime('now', '-1 minute')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(open(share).await.status(), StatusCode::NOT_FOUND);
+
+    let resp = create(json!({"name": "Forever", "channelId": channel})).await;
+    let created: Value = resp.json().await.unwrap();
+    let share = created["token"].as_str().unwrap();
+    assert_eq!(open(share).await.status(), StatusCode::OK);
+    let link = created["id"].as_str().unwrap();
+    let resp = client
+        .delete(format!("{base_url}/api/v1/admin/share-links/{link}"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    assert_eq!(open(share).await.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn share_links_are_for_admins_and_validated() {
+    let (client, base_url, token) = setup().await;
+    let viewer = create_viewer(&client, &base_url, &token).await;
+    let project = create_project(&client, &base_url, &token, "one", "One").await;
+    let other = create_project(&client, &base_url, &token, "two", "Two").await;
+    let id = project["id"].as_str().unwrap();
+    let channel = &project["channels"][0]["id"];
+    let foreign = &other["channels"][0]["id"];
+
+    for (auth, body, expected) in [
+        (
+            &viewer,
+            json!({"name": "x", "channelId": channel}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            &token,
+            json!({"name": " ", "channelId": channel}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            &token,
+            json!({"name": "x", "channelId": foreign}),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            &token,
+            json!({"name": "x", "channelId": channel, "expiresInDays": 0}),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let resp = client
+            .post(format!("{base_url}/api/v1/admin/projects/{id}/share-links"))
+            .bearer_auth(auth)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), expected, "{body}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Passkeys
+// ---------------------------------------------------------------------------
+
+/// A software authenticator plus the parts of a discoverable credential it leaves out:
+/// it cannot store credentials, so it is told which one to use and whose it is.
+struct TestPasskey {
+    device: SoftPasskey,
+    credential_id: Value,
+    user_handle: Value,
+}
+
+impl TestPasskey {
+    fn register(challenge: &Value) -> (Self, Value) {
+        let mut options = challenge["options"].clone();
+        let selection = &mut options["publicKey"]["authenticatorSelection"];
+        assert_eq!(selection["residentKey"], "required");
+        selection["residentKey"] = "discouraged".into();
+        selection["requireResidentKey"] = false.into();
+        let user_handle = options["publicKey"]["user"]["id"].clone();
+        let mut device = SoftPasskey::new(true);
+        let credential = device
+            .do_registration(origin(), serde_json::from_value(options).unwrap())
+            .expect("register");
+        let credential = serde_json::to_value(credential).unwrap();
+        let passkey = Self {
+            device,
+            credential_id: credential["rawId"].clone(),
+            user_handle,
+        };
+        (passkey, credential)
+    }
+
+    fn sign(&mut self, challenge: &Value) -> Value {
+        let mut options = challenge["options"].clone();
+        options["publicKey"]["allowCredentials"] =
+            json!([{"type": "public-key", "id": self.credential_id}]);
+        let credential = self
+            .device
+            .do_authentication(origin(), serde_json::from_value(options).unwrap())
+            .expect("authenticate");
+        let mut credential = serde_json::to_value(credential).unwrap();
+        credential["response"]["userHandle"] = self.user_handle.clone();
+        credential
+    }
+}
+
+fn origin() -> url::Url {
+    "http://localhost".parse().unwrap()
+}
+
+async fn post_json(client: &Client, url: String, token: &str, body: Value) -> reqwest::Response {
+    client
+        .post(url)
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn passkey_signs_in_until_it_is_removed() {
+    let (client, base_url, token) = setup().await;
+    let admin = format!("{base_url}/api/v1/admin");
+    let post = async |path: &str, body: Value| {
+        post_json(&client, format!("{admin}/{path}"), &token, body).await
+    };
+
+    let challenge: Value = post("passkeys/register/start", json!({}))
+        .await
+        .json()
+        .await
+        .unwrap();
+    let (mut passkey, credential) = TestPasskey::register(&challenge);
+    let finish = json!({
+        "challengeId": challenge["challengeId"],
+        "name": "Laptop",
+        "credential": credential,
+    });
+    let resp = post("passkeys/register/finish", finish.clone()).await;
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let resp = post("passkeys/register/finish", finish).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "challenge reuse");
+
+    let start = async || -> Value {
+        let resp = client
+            .post(format!("{admin}/login/passkey/start"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        resp.json().await.unwrap()
+    };
+    let login = async |challenge: &Value, credential: &Value| {
+        client
+            .post(format!("{admin}/login/passkey/finish"))
+            .json(&json!({"challengeId": challenge["challengeId"], "credential": credential}))
+            .send()
+            .await
+            .unwrap()
+    };
+
+    let challenge = start().await;
+    let credential = passkey.sign(&challenge);
+    let resp = login(&challenge, &credential).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let cookie = resp.headers()["set-cookie"].to_str().unwrap().to_string();
+    assert!(cookie.starts_with("kobup_session="));
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["email"], "admin@test.local");
+    assert_eq!(body["role"], "admin");
+    let me = client
+        .get(format!("{admin}/me"))
+        .bearer_auth(body["token"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(me.status(), StatusCode::OK);
+
+    let replay = login(&challenge, &credential).await;
+    assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
+    let stale = login(&start().await, &credential).await;
+    assert_eq!(stale.status(), StatusCode::UNAUTHORIZED);
+
+    let list = async || -> Value {
+        client
+            .get(format!("{admin}/passkeys"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    };
+    let listed = list().await;
+    assert_eq!(listed[0]["name"], "Laptop");
+    assert!(listed[0]["lastUsedAt"].is_string());
+
+    let remove = async |auth: &str| {
+        client
+            .delete(format!(
+                "{admin}/passkeys/{}",
+                listed[0]["id"].as_str().unwrap()
+            ))
+            .bearer_auth(auth)
+            .send()
+            .await
+            .unwrap()
+            .status()
+    };
+    let viewer = create_viewer(&client, &base_url, &token).await;
+    assert_eq!(remove(&viewer).await, StatusCode::NOT_FOUND);
+    assert_eq!(remove(&token).await, StatusCode::NO_CONTENT);
+    let challenge = start().await;
+    let credential = passkey.sign(&challenge);
+    let resp = login(&challenge, &credential).await;
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn passkey_registration_belongs_to_whoever_started_it() {
+    let (client, base_url, token) = setup().await;
+    let viewer = create_viewer(&client, &base_url, &token).await;
+    let register = format!("{base_url}/api/v1/admin/passkeys/register");
+    let challenge: Value = post_json(&client, format!("{register}/start"), &token, json!({}))
+        .await
+        .json()
+        .await
+        .unwrap();
+    let (_, credential) = TestPasskey::register(&challenge);
+    let finish = json!({
+        "challengeId": challenge["challengeId"],
+        "name": "Stolen",
+        "credential": credential,
+    });
+    let resp = post_json(&client, format!("{register}/finish"), &viewer, finish).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn passkeys_are_off_without_a_domain_name() {
+    let (client, base_url, _token, _pool, _root) =
+        setup_with(|c| c.base_url = "http://192.0.2.1:8080".into()).await;
+    let resp = client
+        .post(format!("{base_url}/api/v1/admin/login/passkey/start"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 }

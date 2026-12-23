@@ -1,4 +1,5 @@
 pub mod apk;
+pub mod apk_icon;
 pub mod auth;
 pub mod config;
 pub mod db;
@@ -6,6 +7,8 @@ pub mod dex_metadata;
 pub mod fcm;
 pub mod github;
 pub mod http;
+pub mod passkeys;
+pub mod project_icons;
 pub mod rate_limit;
 pub mod release_ingest;
 pub mod repositories;
@@ -32,6 +35,8 @@ pub struct AppState {
     pub storage: Arc<storage::LocalStorage>,
     pub fcm: Option<Arc<fcm::FcmClient>>,
     pub login_limiter: Arc<rate_limit::RateLimiter>,
+    pub passkey_limiter: Arc<rate_limit::RateLimiter>,
+    pub passkeys: Option<Arc<passkeys::Passkeys>>,
 }
 
 pub fn create_router(state: AppState) -> Router {
@@ -77,6 +82,28 @@ pub fn create_router(state: AppState) -> Router {
             put(admin::auth::change_password),
         )
         .route("/api/v1/admin/me/email", put(admin::auth::change_email))
+        // Passkeys
+        .route(
+            "/api/v1/admin/login/passkey/start",
+            post(admin::passkeys::start_login),
+        )
+        .route(
+            "/api/v1/admin/login/passkey/finish",
+            post(admin::passkeys::finish_login),
+        )
+        .route("/api/v1/admin/passkeys", get(admin::passkeys::list))
+        .route(
+            "/api/v1/admin/passkeys/register/start",
+            post(admin::passkeys::start_registration),
+        )
+        .route(
+            "/api/v1/admin/passkeys/register/finish",
+            post(admin::passkeys::finish_registration),
+        )
+        .route(
+            "/api/v1/admin/passkeys/{id}",
+            delete(admin::passkeys::delete),
+        )
         // Admin projects
         .route(
             "/api/v1/admin/projects",
@@ -105,7 +132,16 @@ pub fn create_router(state: AppState) -> Router {
         // Admin project icon
         .route(
             "/api/v1/admin/projects/{id}/icon",
-            post(admin::projects::upload_icon),
+            post(admin::projects::upload_icon).delete(admin::projects::reset_icon),
+        )
+        // Admin share links
+        .route(
+            "/api/v1/admin/projects/{project_id}/share-links",
+            get(admin::share_links::list).post(admin::share_links::create),
+        )
+        .route(
+            "/api/v1/admin/share-links/{id}",
+            delete(admin::share_links::delete),
         )
         // Admin releases
         .route(
@@ -176,6 +212,7 @@ pub fn create_router(state: AppState) -> Router {
             "/api/v1/artifacts/{artifact_id}/dm/{min_api}",
             get(public::download::dex_metadata),
         )
+        .route("/api/v1/share/{token}", get(public::share::get))
         // Public devices
         .route("/api/v1/devices/register", post(public::devices::register))
         .route(

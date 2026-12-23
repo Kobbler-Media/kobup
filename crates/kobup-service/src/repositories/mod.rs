@@ -8,8 +8,10 @@ pub mod device_push_tokens;
 pub mod devices;
 pub mod dex_metadata;
 pub mod install_events;
+pub mod passkeys;
 pub mod projects;
 pub mod releases;
+pub mod share_links;
 pub mod users;
 
 pub type Result<T> = std::result::Result<T, sqlx::Error>;

@@ -119,6 +119,21 @@ pub async fn delete_by_release(pool: &DbPool, release_id: &str) -> super::Result
     Ok(result.rows_affected())
 }
 
+/// The APK whose launcher icon stands for the project: the newest published release, on the
+/// default channel if it has one, in its smallest split.
+pub async fn icon_source_path(pool: &DbPool, project_id: &str) -> super::Result<Option<String>> {
+    sqlx::query_scalar!(
+        "SELECT a.file_path_or_object_key FROM artifacts a \
+         JOIN releases r ON r.id = a.release_id \
+         JOIN channels c ON c.id = r.channel_id \
+         WHERE r.project_id = ? \
+         ORDER BY r.published_at IS NULL, c.is_default DESC, r.version_code DESC, a.size_bytes LIMIT 1",
+        project_id,
+    )
+    .fetch_optional(pool)
+    .await
+}
+
 pub async fn get_best_for_release(
     pool: &DbPool,
     release_id: &str,

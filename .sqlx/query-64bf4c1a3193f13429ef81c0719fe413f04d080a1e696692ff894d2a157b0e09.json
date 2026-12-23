@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO share_links (id, project_id, channel_id, name, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "64bf4c1a3193f13429ef81c0719fe413f04d080a1e696692ff894d2a157b0e09"
+}

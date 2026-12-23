@@ -51,7 +51,6 @@ pub async fn configure(
         source_type: Some("github".to_string()),
         source_config_json: Some(Some(config_json)),
         allowed_signing_fingerprints_json: None,
-        icon_path: None,
         max_releases_per_channel: None,
     };
 

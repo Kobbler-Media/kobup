@@ -2,11 +2,11 @@ use axum::{
     Json as AxumJson,
     extract::{ConnectInfo, Json, State},
     http::{HeaderMap, HeaderValue, StatusCode},
-    response::IntoResponse,
+    response::{IntoResponse, Response},
 };
 use rand::distr::{Alphanumeric, SampleString};
 use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use crate::{AppState, auth, rate_limit::resolve_client_ip, repositories};
 
@@ -15,6 +15,11 @@ fn is_https(headers: &HeaderMap) -> bool {
         .get("x-forwarded-proto")
         .and_then(|v| v.to_str().ok())
         .is_some_and(|s| s.eq_ignore_ascii_case("https"))
+}
+
+pub fn client_ip(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
+    let forwarded_for = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    resolve_client_ip(forwarded_for, state.config.trusted_proxy_hops, peer.ip())
 }
 
 #[derive(Deserialize)]
@@ -43,11 +48,8 @@ pub async fn login(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(payload): Json<LoginRequest>,
-) -> impl IntoResponse {
-    let forwarded_for = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
-    let ip = resolve_client_ip(forwarded_for, state.config.trusted_proxy_hops, peer.ip());
-
-    if !state.login_limiter.check(ip) {
+) -> Response {
+    if !state.login_limiter.check(client_ip(&state, &headers, peer)) {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
 
@@ -61,6 +63,16 @@ pub async fn login(
         return (StatusCode::UNAUTHORIZED, "invalid credentials").into_response();
     }
 
+    start_session(&state, &headers, &user_id, role, payload.email).await
+}
+
+pub async fn start_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    user_id: &str,
+    role: String,
+    email: String,
+) -> Response {
     let token = Alphanumeric.sample_string(&mut rand::rng(), state.config.token_length);
     let expires_at = (chrono::Utc::now() + chrono::Duration::days(30))
         .format("%Y-%m-%d %H:%M:%S")
@@ -68,7 +80,7 @@ pub async fn login(
 
     if let Err(e) = repositories::auth_tokens::create(
         &state.pool,
-        &user_id,
+        user_id,
         &token,
         "session",
         Some(&expires_at),
@@ -79,7 +91,7 @@ pub async fn login(
         return (StatusCode::INTERNAL_SERVER_ERROR, "login failed").into_response();
     }
 
-    let secure_suffix = if is_https(&headers) { "; Secure" } else { "" };
+    let secure_suffix = if is_https(headers) { "; Secure" } else { "" };
     let session_cookie = format!(
         "kobup_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{secure_suffix}",
     );
@@ -92,15 +104,7 @@ pub async fn login(
         }
     };
     resp_headers.append("Set-Cookie", cookie_value);
-    (
-        resp_headers,
-        AxumJson(LoginResponse {
-            token,
-            role,
-            email: payload.email,
-        }),
-    )
-        .into_response()
+    (resp_headers, AxumJson(LoginResponse { token, role, email })).into_response()
 }
 
 pub async fn me(

@@ -16,15 +16,62 @@ pub struct Project {
     pub source_config_json: Option<String>,
     pub allowed_signing_fingerprints_json: Option<String>,
     pub icon_path: Option<String>,
+    pub icon_version: Option<String>,
+    pub icon_custom: bool,
     pub max_releases_per_channel: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
 }
 
+pub struct Icon<'a> {
+    pub path: &'a str,
+    pub version: &'a str,
+    pub custom: bool,
+}
+
+pub fn icon_url(project_id: &str, path: Option<&str>, version: Option<&str>) -> Option<String> {
+    path?;
+    let version = version.map(|v| format!("?v={v}")).unwrap_or_default();
+    Some(format!("/api/v1/projects/{project_id}/icon{version}"))
+}
+
+impl Project {
+    pub fn icon_url(&self) -> Option<String> {
+        icon_url(
+            &self.id,
+            self.icon_path.as_deref(),
+            self.icon_version.as_deref(),
+        )
+    }
+}
+
+pub async fn set_icon(pool: &DbPool, id: &str, icon: Icon<'_>) -> super::Result<()> {
+    sqlx::query!(
+        "UPDATE projects SET icon_path = ?, icon_version = ?, icon_custom = ? WHERE id = ?",
+        icon.path,
+        icon.version,
+        icon.custom,
+        id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn clear_icon(pool: &DbPool, id: &str) -> super::Result<bool> {
+    let result = sqlx::query!(
+        "UPDATE projects SET icon_path = NULL, icon_version = NULL, icon_custom = 0 WHERE id = ?",
+        id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn list(pool: &DbPool) -> super::Result<Vec<Project>> {
     let rows = sqlx::query_as!(
         Project,
-        "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, max_releases_per_channel, created_at, updated_at FROM projects ORDER BY created_at DESC",
+        r#"SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, icon_version, icon_custom as "icon_custom: bool", max_releases_per_channel, created_at, updated_at FROM projects ORDER BY created_at DESC"#,
     )
     .fetch_all(pool)
     .await?;
@@ -34,7 +81,7 @@ pub async fn list(pool: &DbPool) -> super::Result<Vec<Project>> {
 pub async fn get_by_id(pool: &DbPool, id: &str) -> super::Result<Option<Project>> {
     let row = sqlx::query_as!(
         Project,
-        "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, max_releases_per_channel, created_at, updated_at FROM projects WHERE id = ?",
+        r#"SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, icon_version, icon_custom as "icon_custom: bool", max_releases_per_channel, created_at, updated_at FROM projects WHERE id = ?"#,
         id,
     )
     .fetch_optional(pool)
@@ -45,7 +92,7 @@ pub async fn get_by_id(pool: &DbPool, id: &str) -> super::Result<Option<Project>
 pub async fn get_by_slug(pool: &DbPool, slug: &str) -> super::Result<Option<Project>> {
     let row = sqlx::query_as!(
         Project,
-        "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, max_releases_per_channel, created_at, updated_at FROM projects WHERE slug = ?",
+        r#"SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, icon_version, icon_custom as "icon_custom: bool", max_releases_per_channel, created_at, updated_at FROM projects WHERE slug = ?"#,
         slug,
     )
     .fetch_optional(pool)
@@ -59,7 +106,7 @@ pub async fn get_by_package_name(
 ) -> super::Result<Option<Project>> {
     let row = sqlx::query_as!(
         Project,
-        "SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, max_releases_per_channel, created_at, updated_at FROM projects WHERE package_name = ?",
+        r#"SELECT id, slug, name, description, package_name, visibility, default_channel, source_type, source_config_json, allowed_signing_fingerprints_json, icon_path, icon_version, icon_custom as "icon_custom: bool", max_releases_per_channel, created_at, updated_at FROM projects WHERE package_name = ?"#,
         package_name,
     )
     .fetch_optional(pool)
@@ -104,6 +151,8 @@ pub async fn create(pool: &DbPool, input: &CreateProjectInput) -> super::Result<
         source_config_json: None,
         allowed_signing_fingerprints_json: None,
         icon_path: None,
+        icon_version: None,
+        icon_custom: false,
         max_releases_per_channel: input.max_releases_per_channel,
         created_at: now.clone(),
         updated_at: now,
@@ -120,7 +169,6 @@ pub struct UpdateProjectInput {
     pub source_type: Option<String>,
     pub source_config_json: Option<Option<String>>,
     pub allowed_signing_fingerprints_json: Option<Option<String>>,
-    pub icon_path: Option<Option<String>>,
     pub max_releases_per_channel: Option<Option<i64>>,
 }
 
@@ -167,10 +215,6 @@ pub async fn update(
         sets.push("allowed_signing_fingerprints_json = ?".to_string());
         binds.push(fingerprints.clone());
     }
-    if let Some(ref icon_path) = input.icon_path {
-        sets.push("icon_path = ?".to_string());
-        binds.push(icon_path.clone());
-    }
     if let Some(ref max) = input.max_releases_per_channel {
         sets.push("max_releases_per_channel = ?".to_string());
         binds.push(max.map(|n| n.to_string()));
@@ -202,6 +246,8 @@ pub async fn update(
         source_config_json: None,
         allowed_signing_fingerprints_json: None,
         icon_path: None,
+        icon_version: None,
+        icon_custom: false,
         max_releases_per_channel: None,
         created_at: String::new(),
         updated_at: String::new(),

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE projects SET icon_path = NULL, icon_version = NULL, icon_custom = 0 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "677a4ceab1715452d503d8a4fcde5b0063b1fd42469043b79a25eb279ad40ed3"
+}

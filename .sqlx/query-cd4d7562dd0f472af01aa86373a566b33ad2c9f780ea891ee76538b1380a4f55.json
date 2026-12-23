@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.file_path_or_object_key FROM artifacts a JOIN releases r ON r.id = a.release_id JOIN channels c ON c.id = r.channel_id WHERE r.project_id = ? ORDER BY r.published_at IS NULL, c.is_default DESC, r.version_code DESC, a.size_bytes LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "file_path_or_object_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artifacts",
+            "name": "file_path_or_object_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cd4d7562dd0f472af01aa86373a566b33ad2c9f780ea891ee76538b1380a4f55"
+}

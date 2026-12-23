@@ -166,17 +166,25 @@ kobup doctor                     Validate local config and credentials
 
 | Scope | How you get it | Expiry | Can do |
 |---|---|---|---|
-| `admin` | Email + password login in the web UI | 30 days | Everything |
+| `admin` | Password or passkey login in the web UI | 30 days | Everything |
 | `device` | PIN pairing from the Android app | 365 days | Read catalog, download, register |
 | `ci` | PIN flow or an admin-created API token | 90 days | Create projects (unless scoped to one), upload, publish, push-refresh |
 
 Tokens are SHA-256 hashed before storage. The admin session cookie is `kobup_session` (HttpOnly, SameSite=Lax). Login is rate-limited to 5 attempts per minute per IP.
 
+**Passkeys** are added per account under Profile. They need HTTPS (or localhost) and a domain name in `KOBUP_BASE_URL`, or in the first `KOBUP_WEB_ORIGINS` entry when that is set; they are tied to that domain, so changing it means adding them again.
+
+**Approving devices** — a device or CLI that has been signed in to a server before shows a link (a QR code on TVs) to approve its PIN there, instead of asking you to type it.
+
+**Share links** — an admin can create links on a project page that let anyone see one channel's latest release and download it without an account. A link can expire and can be removed at any time. The token is stored hashed, so the link is shown once. The catalog and APK downloads are public endpoints, so removing a link closes its page but does not lock an APK somebody already has the address of.
+
+**Project icons** come from the APK's launcher icon, adaptive icons included. An icon uploaded in the web UI takes precedence until it is reset.
+
 ## API overview
 
-**Public (no auth)** — `GET /health`, `GET /api/v1/catalog`, `GET /api/v1/projects/{slug}/latest`, `GET /api/v1/projects/{id}/icon`, `GET /api/v1/packages/{package}/latest`, `GET /api/v1/artifacts/{id}/download`, `GET /api/v1/artifacts/{id}/dm/{minApi}`, `POST /api/v1/devices/register`
+**Public (no auth)** — `GET /health`, `GET /api/v1/catalog`, `GET /api/v1/projects/{slug}/latest`, `GET /api/v1/projects/{id}/icon`, `GET /api/v1/packages/{package}/latest`, `GET /api/v1/artifacts/{id}/download`, `GET /api/v1/artifacts/{id}/dm/{minApi}`, `GET /api/v1/share/{token}`, `POST /api/v1/admin/login/passkey/{start,finish}`, `POST /api/v1/devices/register`
 
-**Admin (bearer token or session cookie)** — `POST /api/v1/admin/login`, `GET/POST /api/v1/admin/projects`, `POST /api/v1/admin/projects/{id}/upload`, `POST /api/v1/admin/projects/{id}/icon`, `POST /api/v1/admin/releases/{id}/publish`, `POST /api/v1/admin/push-refresh`
+**Admin (bearer token or session cookie)** — `POST /api/v1/admin/login`, `GET/POST /api/v1/admin/projects`, `POST /api/v1/admin/projects/{id}/upload`, `POST/DELETE /api/v1/admin/projects/{id}/icon`, `GET/POST /api/v1/admin/projects/{id}/share-links`, `DELETE /api/v1/admin/share-links/{id}`, `GET /api/v1/admin/passkeys`, `POST /api/v1/admin/releases/{id}/publish`, `POST /api/v1/admin/push-refresh`
 
 **CI (API token)** — `POST /api/v1/ci/projects/{slug}/release`, `POST /api/v1/ci/projects/{slug}/push-refresh`
 

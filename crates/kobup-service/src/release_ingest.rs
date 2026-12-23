@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::repositories::{artifacts, channels, projects, releases};
 use crate::storage::LocalStorage;
-use crate::{DbPool, apk, dex_metadata};
+use crate::{DbPool, apk, dex_metadata, project_icons};
 
 pub struct ApkFile {
     pub file_name: String,
@@ -164,6 +164,7 @@ pub async fn ingest(
     if input.publish {
         releases::publish(pool, &release.id).await?;
     }
+    project_icons::refresh(pool, storage, &project.id).await;
     let release = releases::get_by_id(pool, &release.id)
         .await?
         .unwrap_or(release);

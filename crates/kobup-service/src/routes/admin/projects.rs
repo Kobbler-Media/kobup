@@ -8,7 +8,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::routes::{AuthUser, SessionUser};
-use crate::{AppState, repositories};
+use crate::{AppState, project_icons, repositories};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +24,7 @@ struct ProjectResponse {
     source_config_json: Option<String>,
     allowed_signing_fingerprints_json: Option<String>,
     icon_url: Option<String>,
+    icon_custom: bool,
     max_releases_per_channel: Option<i64>,
     created_at: String,
     updated_at: String,
@@ -32,7 +33,9 @@ struct ProjectResponse {
 impl From<repositories::projects::Project> for ProjectResponse {
     fn from(p: repositories::projects::Project) -> Self {
         Self {
-            id: p.id.clone(),
+            icon_url: p.icon_url(),
+            icon_custom: p.icon_custom,
+            id: p.id,
             slug: p.slug,
             name: p.name,
             description: p.description,
@@ -42,10 +45,6 @@ impl From<repositories::projects::Project> for ProjectResponse {
             source_type: p.source_type,
             source_config_json: p.source_config_json,
             allowed_signing_fingerprints_json: p.allowed_signing_fingerprints_json,
-            icon_url: p
-                .icon_path
-                .as_ref()
-                .map(|_| format!("/api/v1/projects/{}/icon", p.id)),
             max_releases_per_channel: p.max_releases_per_channel,
             created_at: p.created_at,
             updated_at: p.updated_at,
@@ -224,7 +223,6 @@ pub async fn update(
         source_type: payload.source_type,
         source_config_json: payload.source_config_json,
         allowed_signing_fingerprints_json: payload.allowed_signing_fingerprints_json,
-        icon_path: None,
         max_releases_per_channel: payload.max_releases_per_channel,
     };
 
@@ -337,37 +335,29 @@ pub async fn upload_icon(
         }
     }
 
-    // Store icon file
-    let icon_path = match state.storage.store_icon(&id, &body).await {
-        Ok(p) => p,
-        Err(e) => {
-            tracing::error!(error = %e, "failed to store icon");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "failed to store icon").into_response();
-        }
-    };
-
-    // Update project record
-    let input = repositories::projects::UpdateProjectInput {
-        name: None,
-        description: None,
-        package_name: None,
-        visibility: None,
-        default_channel: None,
-        source_type: None,
-        source_config_json: None,
-        allowed_signing_fingerprints_json: None,
-        icon_path: Some(Some(icon_path)),
-        max_releases_per_channel: None,
-    };
-
-    if let Err(e) = repositories::projects::update(&state.pool, &id, &input).await {
-        tracing::error!(error = %e, "failed to update project icon_path");
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "failed to update project",
-        )
-            .into_response();
+    if let Err(e) = project_icons::store(&state.pool, &state.storage, &id, &body, true).await {
+        tracing::error!(error = %e, "failed to store icon");
+        return (StatusCode::INTERNAL_SERVER_ERROR, "failed to store icon").into_response();
     }
 
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// Drops an uploaded icon in favour of the one in the project's APK.
+pub async fn reset_icon(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match repositories::projects::clear_icon(&state.pool, &id).await {
+        Ok(true) => {
+            project_icons::refresh(&state.pool, &state.storage, &id).await;
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => (StatusCode::NOT_FOUND, "project not found").into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "failed to reset icon");
+            (StatusCode::INTERNAL_SERVER_ERROR, "failed to reset icon").into_response()
+        }
+    }
 }

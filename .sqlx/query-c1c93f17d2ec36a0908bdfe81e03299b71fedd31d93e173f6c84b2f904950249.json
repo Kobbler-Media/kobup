@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT credential_json FROM passkeys WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "credential_json",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "passkeys",
+            "name": "credential_json"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c1c93f17d2ec36a0908bdfe81e03299b71fedd31d93e173f6c84b2f904950249"
+}

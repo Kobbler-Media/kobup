@@ -6,9 +6,9 @@ use axum::{
 };
 use serde::Serialize;
 
-use crate::AppState;
 use crate::repositories::{artifacts, releases};
 use crate::routes::{AuthUser, SessionUser};
+use crate::{AppState, project_icons};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +105,7 @@ pub async fn publish(
     match releases::publish(&state.pool, &id).await {
         Ok(true) => match releases::get_by_id(&state.pool, &id).await {
             Ok(Some(release)) => {
+                project_icons::refresh(&state.pool, &state.storage, &release.project_id).await;
                 let arts = artifacts::list_by_release(&state.pool, &release.id)
                     .await
                     .unwrap_or_default();

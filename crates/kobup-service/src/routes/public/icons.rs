@@ -23,7 +23,15 @@ pub async fn get_icon(State(state): State<AppState>, Path(id): Path<String>) -> 
 
     let path = state.storage.icon_path(&id);
     match tokio::fs::read(&path).await {
-        Ok(data) => ([(header::CONTENT_TYPE, "image/png")], data).into_response(),
+        Ok(data) => (
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                // Icon URLs carry a content hash, so a changed icon gets a new URL.
+                (header::CACHE_CONTROL, "public, max-age=604800"),
+            ],
+            data,
+        )
+            .into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
