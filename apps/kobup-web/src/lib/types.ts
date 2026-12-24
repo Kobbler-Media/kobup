@@ -126,6 +126,10 @@ export interface ShareLink {
   id: string;
   name: string;
   channel: string;
+  /** Set when the link is for one version rather than the channel's latest. */
+  versionName: string | null;
+  /** Kobup installs following this link. */
+  devices: number;
   expiresAt: string | null;
   lastUsedAt: string | null;
   createdAt: string;
@@ -145,6 +149,9 @@ export interface SharedProject {
   description: string;
   packageName: string;
   iconUrl: string | null;
+  /** Whether Kobup can keep the app up to date with this link. */
+  updates: boolean;
+  serverUrl: string;
   release: {
     versionName: string;
     versionCode: number;

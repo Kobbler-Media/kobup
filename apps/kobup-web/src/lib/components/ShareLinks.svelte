@@ -3,9 +3,9 @@
   import CopyField from '#lib/components/CopyField.svelte';
   import { formatDate } from '#lib/format.js';
   import { qrDataUrl } from '#lib/qr.js';
-  import type { ProjectDetail, ShareLink } from '#lib/types.js';
+  import type { ProjectDetail, Release, ShareLink } from '#lib/types.js';
 
-  let { project }: { project: ProjectDetail } = $props();
+  let { project, releases }: { project: ProjectDetail; releases: Release[] } = $props();
 
   let links = $state<ShareLink[]>([]);
   let error = $state('');
@@ -14,7 +14,11 @@
 
   let name = $state('');
   let channelId = $derived((project.channels.find((c) => c.isDefault) ?? project.channels[0])?.id);
-  let expiresInDays = $state<number | null>(30);
+  let channel = $derived(project.channels.find((c) => c.id === channelId));
+  let versions = $derived(releases.filter((r) => r.channelId === channelId && r.publishedAt));
+  // Null follows the channel's latest release.
+  let versionCode = $state<number | null>(null);
+  let expiresInDays = $state<number | null>(null);
 
   const EXPIRIES = [
     { label: '1 day', days: 1 },
@@ -36,8 +40,8 @@
 
   async function handleCreate(e: Event) {
     e.preventDefault();
-    if (!channelId) return;
-    const link = { name: name.trim(), channelId, expiresInDays };
+    if (!channel) return;
+    const link = { name: name.trim(), channel: channel.name, versionCode, expiresInDays };
     creating = true;
     await attempt(async () => {
       const { id, token } = await createShareLink(project.id, link);
@@ -65,7 +69,8 @@
 <section>
   <h2>Share links</h2>
   <p class="text-muted text-sm intro">
-    Anyone with a link can see this app and download its latest release, no account needed.
+    Anyone with a link can get this app, no account needed. A link to every update can also be
+    opened in the Kobup app, which then keeps it up to date.
   </p>
 
   {#if error}<p class="error">{error}</p>{/if}
@@ -95,13 +100,22 @@
     {#if project.channels.length > 1}
       <label>
         Channel
-        <select bind:value={channelId}>
+        <select bind:value={channelId} onchange={() => (versionCode = null)}>
           {#each project.channels as channel (channel.id)}
             <option value={channel.id}>{channel.name}</option>
           {/each}
         </select>
       </label>
     {/if}
+    <label>
+      Gives access to
+      <select bind:value={versionCode}>
+        <option value={null}>Every update</option>
+        {#each versions as release (release.id)}
+          <option value={release.versionCode}>Only {release.versionName}</option>
+        {/each}
+      </select>
+    </label>
     <label>
       Expires after
       <select bind:value={expiresInDays}>
@@ -110,20 +124,25 @@
         {/each}
       </select>
     </label>
-    <button type="submit" class="compact" disabled={creating || !channelId}>Create link</button>
+    <button type="submit" class="compact" disabled={creating || !channel}>Create link</button>
   </form>
 
   {#if links.length > 0}
     <div class="table-scroll">
       <table>
         <thead>
-          <tr><th>For</th><th>Channel</th><th>Expires</th><th>Last opened</th><th></th></tr>
+          <tr>
+            <th>For</th><th>Access</th><th>Expires</th><th>Last opened</th><th>In Kobup</th><th
+            ></th>
+          </tr>
         </thead>
         <tbody>
           {#each links as link (link.id)}
             <tr>
               <td><strong>{link.name}</strong></td>
-              <td>{link.channel}</td>
+              <td>
+                {link.versionName ? `Only ${link.versionName}` : `Every ${link.channel} update`}
+              </td>
               <td>
                 {#if isExpired(link)}
                   <span class="badge danger">Expired</span>
@@ -133,6 +152,9 @@
               </td>
               <td class="text-muted">
                 {link.lastUsedAt ? formatDate(link.lastUsedAt) : 'Not yet'}
+              </td>
+              <td class="text-muted">
+                {link.devices === 1 ? '1 device' : `${link.devices} devices`}
               </td>
               <td>
                 <button class="danger compact" onclick={() => handleDelete(link)}>Remove</button>

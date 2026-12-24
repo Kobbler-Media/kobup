@@ -29,3 +29,14 @@ const ABI_LABELS: Record<string, string> = {
 export function abiLabel(abis: string[]): string {
   return abis.map((abi) => ABI_LABELS[abi] ?? abi).join(', ');
 }
+
+export const isAndroid = () => /Android/i.test(navigator.userAgent);
+
+/** Opens a share link in the Kobup app, or the page to get Kobup when it isn't installed. */
+export function openInKobupUrl(token: string, serverUrl: string): string {
+  const fallback = encodeURIComponent(`${location.origin}/get`);
+  return (
+    `intent://share/${token}?server=${encodeURIComponent(serverUrl)}` +
+    `#Intent;scheme=kobup;package=com.kobup.app;S.browser_fallback_url=${fallback};end`
+  );
+}

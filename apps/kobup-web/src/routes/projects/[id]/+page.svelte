@@ -357,7 +357,7 @@
   {/if}
 
   {#if isAdmin()}
-    <ShareLinks {project} />
+    <ShareLinks {project} {releases} />
   {/if}
 
   <!-- Releases -->

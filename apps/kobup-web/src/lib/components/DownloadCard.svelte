@@ -20,6 +20,7 @@
     downloads?: Download[];
     qrUrl?: string;
     status?: string;
+    children?: Snippet;
   }
 
   let {
@@ -32,7 +33,8 @@
     notes,
     downloads = [],
     qrUrl,
-    status
+    status,
+    children
   }: Props = $props();
 
   let primary = $derived(downloads[0]);
@@ -80,6 +82,8 @@
           {/each}
         </details>
       {/if}
+
+      {@render children?.()}
 
       {#if notes}
         <section class="notes">

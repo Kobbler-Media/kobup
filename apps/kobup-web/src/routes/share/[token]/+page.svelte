@@ -4,6 +4,7 @@
   import { abiLabel, androidVersion } from '#lib/android.js';
   import AppIcon from '#lib/components/AppIcon.svelte';
   import DownloadCard from '#lib/components/DownloadCard.svelte';
+  import FollowInKobup from '#lib/components/FollowInKobup.svelte';
   import type { SharedProject } from '#lib/types.js';
 
   let project = $state<SharedProject | null>(null);
@@ -58,4 +59,12 @@
   notes={project?.release?.releaseNotes}
   {downloads}
   qrUrl={page.url.href}
-/>
+>
+  {#if project?.updates}
+    <FollowInKobup
+      name={project.name}
+      token={page.params.token as string}
+      serverUrl={project.serverUrl}
+    />
+  {/if}
+</DownloadCard>

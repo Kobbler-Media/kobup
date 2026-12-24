@@ -335,7 +335,12 @@ export async function listShareLinks(projectId: string): Promise<ShareLink[]> {
 
 export async function createShareLink(
   projectId: string,
-  link: { name: string; channelId: string; expiresInDays: number | null }
+  link: {
+    name: string;
+    channel: string;
+    versionCode: number | null;
+    expiresInDays: number | null;
+  }
 ): Promise<{ id: string; token: string }> {
   return request(`/api/v1/admin/projects/${projectId}/share-links`, {
     method: 'POST',
