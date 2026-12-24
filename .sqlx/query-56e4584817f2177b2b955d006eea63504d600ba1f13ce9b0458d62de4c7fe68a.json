@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, device_name, platform, sdk_int, abis_json, is_tv as \"is_tv: bool\", kobup_version, app_version_code, last_seen_at, created_at FROM devices ORDER BY last_seen_at DESC",
+  "query": "SELECT d.id, d.device_name, d.platform, d.sdk_int, d.abis_json, d.is_tv as \"is_tv: bool\",\n         d.kobup_version, d.app_version_code, d.last_seen_at, d.created_at,\n         u.email as \"user_email?: String\", d.guest_id IS NOT NULL as \"guest!: bool\",\n         (SELECT group_concat(s.name, ', ') FROM guest_links g JOIN share_links s ON s.id = g.share_link_id\n          WHERE g.guest_id = d.guest_id) as \"shared_as?: String\"\n         FROM devices d LEFT JOIN auth_tokens t ON t.id = d.auth_token_id\n         LEFT JOIN users u ON u.id = t.user_id\n         ORDER BY d.last_seen_at DESC",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,29 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "name": "user_email?: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "name": "guest!: bool",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "shared_as?: String",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -127,8 +150,11 @@
       true,
       true,
       false,
-      false
+      false,
+      true,
+      false,
+      true
     ]
   },
-  "hash": "939b691566403d84dff536c20555f105301994d8cd4548904bcd28d6569019c0"
+  "hash": "56e4584817f2177b2b955d006eea63504d600ba1f13ce9b0458d62de4c7fe68a"
 }

@@ -1,6 +1,7 @@
 use kobup_service::{AppState, Config, auth, db, rate_limit::RateLimiter, storage::LocalStorage};
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
+use sha2::Digest;
 use std::io::Write;
 use std::sync::Arc;
 use webauthn_authenticator_rs::{WebauthnAuthenticator, softpasskey::SoftPasskey};
@@ -3088,6 +3089,237 @@ async fn only_an_admins_device_can_share() {
             "nothing else opens up"
         );
     }
+}
+
+async fn device_token(pool: &kobup_service::DbPool, token: &str) {
+    let user: String = sqlx::query_scalar("SELECT id FROM users WHERE role = 'admin'")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let soon = (chrono::Utc::now() + chrono::Duration::days(3))
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    kobup_service::repositories::auth_tokens::create(pool, &user, token, "device", Some(&soon))
+        .await
+        .unwrap();
+}
+
+async fn get_status(client: &Client, url: String, token: Option<&str>) -> StatusCode {
+    let mut req = client.get(url);
+    if let Some(token) = token {
+        req = req.bearer_auth(token);
+    }
+    req.send().await.unwrap().status()
+}
+
+#[tokio::test]
+async fn private_projects_are_for_devices_ci_and_links() {
+    let (client, base_url, token, pool, _root) = setup_with_pool().await;
+    let mut projects = Vec::new();
+    for slug in ["kobup", "hidden", "open"] {
+        let project = create_project(&client, &base_url, &token, slug, slug).await;
+        let id = project["id"].as_str().unwrap();
+        let apk = create_test_apk(&format!("com.{slug}"), 1, "1.0");
+        upload_published(&client, &base_url, &token, id, "stable", apk).await;
+        projects.push(project);
+    }
+    let id = |i: usize| projects[i]["id"].as_str().unwrap();
+    let set = async |project: &str, visibility: &str| {
+        client
+            .patch(format!("{base_url}/api/v1/admin/projects/{project}"))
+            .bearer_auth(&token)
+            .json(&json!({ "visibility": visibility }))
+            .send()
+            .await
+            .unwrap()
+            .status()
+    };
+    assert_eq!(set(id(1), "secret").await, StatusCode::BAD_REQUEST);
+    assert_eq!(set(id(0), "private").await, StatusCode::BAD_REQUEST);
+    assert_eq!(set(id(1), "private").await, StatusCode::OK);
+
+    device_token(&pool, "phone").await;
+    let own_ci = ci_token_for(&client, &base_url, &token, id(1)).await;
+    let other_ci = ci_token_for(&client, &base_url, &token, id(2)).await;
+    let body = json!({"name": "x", "channel": "stable"});
+    let link = share(&client, &base_url, &token, &projects[1], body.clone()).await;
+    let joined: Value = join(&client, &base_url, &link, None)
+        .await
+        .json()
+        .await
+        .unwrap();
+    let guest = joined["token"].as_str().unwrap();
+    let link = share(&client, &base_url, &token, &projects[2], body).await;
+    let joined: Value = join(&client, &base_url, &link, None)
+        .await
+        .json()
+        .await
+        .unwrap();
+    let other_guest = joined["token"].as_str().unwrap();
+
+    for (who, auth, sees) in [
+        ("nobody", None, false),
+        ("paired device", Some("phone"), true),
+        ("its CI", Some(own_ci.as_str()), true),
+        ("another project's CI", Some(other_ci.as_str()), false),
+        ("its guest", Some(guest), true),
+        ("another app's guest", Some(other_guest), false),
+    ] {
+        let mut req = client.get(format!("{base_url}/api/v1/catalog"));
+        if let Some(auth) = auth {
+            req = req.bearer_auth(auth);
+        }
+        let items: Value = req.send().await.unwrap().json().await.unwrap();
+        let listed = items
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["slug"] == "hidden");
+        assert_eq!(listed, sees, "catalog for {who}");
+        let expected = if sees {
+            StatusCode::OK
+        } else {
+            StatusCode::NOT_FOUND
+        };
+        for path in ["projects/hidden/latest", "packages/com.hidden/latest"] {
+            let status = get_status(&client, format!("{base_url}/api/v1/{path}"), auth).await;
+            assert_eq!(status, expected, "{path} for {who}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn removing_a_device_signs_it_out() {
+    let (client, base_url, token, pool, _root) = setup_with_pool().await;
+    let project = create_project(&client, &base_url, &token, "app", "App").await;
+    let link = share(
+        &client,
+        &base_url,
+        &token,
+        &project,
+        json!({"name": "Sam", "channel": "stable"}),
+    )
+    .await;
+    let joined: Value = join(&client, &base_url, &link, None)
+        .await
+        .json()
+        .await
+        .unwrap();
+    let guest = joined["token"].as_str().unwrap();
+    for name in ["phone", "tv", "old"] {
+        device_token(&pool, name).await;
+    }
+
+    let register = async |name: &str, auth: Option<&str>| {
+        let mut req = client
+            .post(format!("{base_url}/api/v1/devices/register"))
+            .json(&json!({ "deviceName": name }));
+        if let Some(auth) = auth {
+            req = req.bearer_auth(auth);
+        }
+        req.send().await.unwrap()
+    };
+    let mut ids = std::collections::HashMap::new();
+    // "old" stands for a device registered before sign-ins were recorded.
+    for (name, auth) in [
+        ("phone", Some("phone")),
+        ("tv", Some("tv")),
+        ("sam", Some(guest)),
+        ("old", None),
+    ] {
+        let body: Value = register(name, auth).await.json().await.unwrap();
+        ids.insert(name, body["deviceId"].as_str().unwrap().to_string());
+    }
+    let heartbeat = async |device: &str, auth: &str| {
+        client
+            .post(format!("{base_url}/api/v1/devices/{device}/heartbeat"))
+            .bearer_auth(auth)
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap()
+            .status()
+    };
+    let devices = async || -> Vec<Value> {
+        client
+            .get(format!("{base_url}/api/v1/admin/devices"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    };
+    let find = |list: &[Value], name: &str| list.iter().find(|d| d["deviceName"] == name).cloned();
+
+    let list = devices().await;
+    assert_eq!(
+        find(&list, "phone").unwrap()["userEmail"],
+        "admin@test.local"
+    );
+    assert_eq!(find(&list, "sam").unwrap()["guest"], true);
+    assert_eq!(find(&list, "sam").unwrap()["sharedAs"], "Sam");
+    assert!(find(&list, "old").unwrap()["userEmail"].is_null());
+
+    let days_left = async || -> i64 {
+        sqlx::query_scalar(
+            "SELECT CAST(julianday(expires_at) - julianday('now') AS INTEGER) FROM auth_tokens WHERE token_hash = ?",
+        )
+        .bind(hex::encode(sha2::Sha256::digest("old")))
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert!(days_left().await < 4);
+    assert_eq!(heartbeat(&ids["old"], "old").await, StatusCode::NO_CONTENT);
+    assert!(days_left().await > 360, "checking in renews the sign-in");
+    // Knowing a device's id must not let another sign-in take its place.
+    assert_eq!(heartbeat(&ids["old"], guest).await, StatusCode::NO_CONTENT);
+    let old = find(&devices().await, "old").unwrap();
+    assert_eq!(old["userEmail"], "admin@test.local");
+    assert_eq!(old["guest"], false);
+
+    let catalog = format!("{base_url}/api/v1/catalog");
+    for (name, auth) in [("phone", "phone"), ("sam", guest), ("old", "old")] {
+        assert_eq!(
+            get_status(&client, catalog.clone(), Some(auth)).await,
+            StatusCode::OK
+        );
+        let resp = client
+            .delete(format!("{base_url}/api/v1/admin/devices/{}", ids[name]))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            get_status(&client, catalog.clone(), Some(auth)).await,
+            StatusCode::UNAUTHORIZED,
+            "{name}"
+        );
+        assert_eq!(heartbeat(&ids[name], auth).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            register(name, Some(auth)).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let left = devices().await;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0]["deviceName"], "tv");
+    assert_eq!(
+        get_status(&client, catalog, Some("tv")).await,
+        StatusCode::OK
+    );
+
+    let viewer = create_viewer(&client, &base_url, &token).await;
+    let resp = client
+        .delete(format!("{base_url}/api/v1/admin/devices/{}", ids["tv"]))
+        .bearer_auth(&viewer)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 }
 
 // ---------------------------------------------------------------------------

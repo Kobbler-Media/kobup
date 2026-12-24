@@ -1,3 +1,4 @@
+use kobup_service::repositories::projects::KOBUP_SLUG;
 use kobup_service::{
     AppState, Config, auth,
     db::{connect, migrate},
@@ -175,12 +176,12 @@ async fn bootstrap_kobup_project(pool: &kobup_service::DbPool) {
     use kobup_service::repositories;
 
     // Check if project already exists
-    if let Ok(Some(_)) = repositories::projects::get_by_slug(pool, "kobup").await {
+    if let Ok(Some(_)) = repositories::projects::get_by_slug(pool, KOBUP_SLUG).await {
         return;
     }
 
     let input = repositories::projects::CreateProjectInput {
-        slug: "kobup".to_string(),
+        slug: KOBUP_SLUG.to_string(),
         name: "Kobup Updater".to_string(),
         package_name: "com.kobup.app".to_string(),
         description:

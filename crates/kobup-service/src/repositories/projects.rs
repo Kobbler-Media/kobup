@@ -35,7 +35,14 @@ pub fn icon_url(project_id: &str, path: Option<&str>, version: Option<&str>) -> 
     Some(format!("/api/v1/projects/{project_id}/icon{version}"))
 }
 
+/// The project Kobup installs update themselves from.
+pub const KOBUP_SLUG: &str = "kobup";
+
 impl Project {
+    pub fn is_public(&self) -> bool {
+        self.visibility == "public"
+    }
+
     pub fn icon_url(&self) -> Option<String> {
         icon_url(
             &self.id,

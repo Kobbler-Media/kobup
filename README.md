@@ -176,7 +176,11 @@ Tokens are SHA-256 hashed before storage. The admin session cookie is `kobup_ses
 
 **Approving devices** — a device or CLI that has been signed in to a server before shows a link (a QR code on TVs) to approve its PIN there, instead of asking you to type it.
 
-**Share links** — an admin can create links, on a project page or with the share button in the Android app, that give someone one app without an account. A link is either for a single version or for every update on a channel. Both open a download page; a link to every update can also be opened in Kobup ("Open in Kobup" on that page, or paste it during setup), which then lists just the apps shared with that person and keeps them up to date. A link can expire and can be removed at any time, which also ends the updates of everyone using it. The token is stored hashed, so the link is shown once. The catalog and APK downloads are public endpoints, so a link decides what a guest's Kobup shows but does not hide the other public projects from someone who queries the API, or lock an APK somebody already has the address of.
+**Share links** — an admin can create links, on a project page or with the share button in the Android app, that give someone one app without an account. A link is either for a single version or for every update on a channel. Both open a download page; a link to every update can also be opened in Kobup ("Open in Kobup" on that page, or paste it during setup), which then lists just the apps shared with that person and keeps them up to date. A link can expire and can be removed at any time, which also ends the updates of everyone using it. The token is stored hashed, so the link is shown once. A link decides what a guest's Kobup shows, but public projects stay visible to anyone who queries the API.
+
+**Private projects** — a project is public unless you turn on Private in its settings. A private one is only listed for paired devices, CI and people with a share link to it. APK downloads take no credential, private or not, so someone who already has an APK's address can still fetch it.
+
+**Devices** — the Devices page shows who paired each device and which ones are guests. Removing one signs it out. A guest can join again for as long as their share link works, so remove the link too if you want them gone.
 
 **Project icons** come from the APK's launcher icon, adaptive icons included. An icon uploaded in the web UI takes precedence until it is reset.
 
@@ -184,7 +188,7 @@ Tokens are SHA-256 hashed before storage. The admin session cookie is `kobup_ses
 
 **Public (no auth)** — `GET /health`, `GET /api/v1/catalog`, `GET /api/v1/projects/{slug}/latest`, `GET /api/v1/projects/{id}/icon`, `GET /api/v1/packages/{package}/latest`, `GET /api/v1/artifacts/{id}/download`, `GET /api/v1/artifacts/{id}/dm/{minApi}`, `GET /api/v1/share/{token}`, `POST /api/v1/share/{token}/join`, `POST /api/v1/admin/login/passkey/{start,finish}`, `POST /api/v1/devices/register`
 
-**Admin (bearer token or session cookie)** — `POST /api/v1/admin/login`, `GET/POST /api/v1/admin/projects`, `POST /api/v1/admin/projects/{id}/upload`, `POST/DELETE /api/v1/admin/projects/{id}/icon`, `GET/POST /api/v1/admin/projects/{id}/share-links`, `DELETE /api/v1/admin/share-links/{id}`, `GET /api/v1/admin/passkeys`, `POST /api/v1/admin/releases/{id}/publish`, `POST /api/v1/admin/push-refresh`
+**Admin (bearer token or session cookie)** — `POST /api/v1/admin/login`, `GET/POST /api/v1/admin/projects`, `POST /api/v1/admin/projects/{id}/upload`, `POST/DELETE /api/v1/admin/projects/{id}/icon`, `GET/POST /api/v1/admin/projects/{id}/share-links`, `DELETE /api/v1/admin/share-links/{id}`, `GET /api/v1/admin/devices`, `DELETE /api/v1/admin/devices/{id}`, `GET /api/v1/admin/passkeys`, `POST /api/v1/admin/releases/{id}/publish`, `POST /api/v1/admin/push-refresh`
 
 **CI (API token)** — `POST /api/v1/ci/projects/{slug}/release`, `POST /api/v1/ci/projects/{slug}/push-refresh`
 

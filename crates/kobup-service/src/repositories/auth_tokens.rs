@@ -65,6 +65,18 @@ pub async fn validate_with_role(
     Ok(row.map(|r| (r.id, r.role)))
 }
 
+/// Devices in use stay signed in; one that stops checking in lapses.
+pub async fn renew_device(pool: &DbPool, token: &str) -> super::Result<()> {
+    let token_hash = hash_token(token);
+    sqlx::query!(
+        "UPDATE auth_tokens SET expires_at = datetime('now', '+365 days') WHERE token_hash = ? AND scope = 'device' AND revoked = 0 AND expires_at > datetime('now')",
+        token_hash,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn revoke_by_token(pool: &DbPool, token: &str) -> super::Result<bool> {
     let token_hash = hash_token(token);
     let result = sqlx::query!(

@@ -1,12 +1,27 @@
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::IntoResponse,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::routes::{Access, extract_bearer};
 use crate::{AppState, repositories};
+
+/// Best effort: a device that is not linked now is linked when it next checks in.
+async fn record_sign_in(state: &AppState, device_id: &str, headers: &HeaderMap) {
+    let Some(token) = extract_bearer(headers) else {
+        return;
+    };
+    let recorded = async {
+        repositories::devices::record_sign_in(&state.pool, device_id, &token).await?;
+        repositories::auth_tokens::renew_device(&state.pool, &token).await
+    };
+    if let Err(e) = recorded.await {
+        tracing::error!(error = %e, device_id, "failed to record device sign-in");
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +41,8 @@ struct RegisterResponse {
 
 pub async fn register(
     State(state): State<AppState>,
+    _signed_in: Access,
+    headers: HeaderMap,
     Json(payload): Json<RegisterRequest>,
 ) -> impl IntoResponse {
     let abis_json = serde_json::to_string(&payload.abis.unwrap_or_default())
@@ -40,13 +57,16 @@ pub async fn register(
     };
 
     match repositories::devices::create(&state.pool, &input).await {
-        Ok(device) => (
-            StatusCode::CREATED,
-            Json(RegisterResponse {
-                device_id: device.id,
-            }),
-        )
-            .into_response(),
+        Ok(device) => {
+            record_sign_in(&state, &device.id, &headers).await;
+            (
+                StatusCode::CREATED,
+                Json(RegisterResponse {
+                    device_id: device.id,
+                }),
+            )
+                .into_response()
+        }
         Err(e) => {
             tracing::error!(error = %e, "failed to register device");
             (
@@ -101,6 +121,8 @@ pub struct HeartbeatRequest {
 
 pub async fn heartbeat(
     State(state): State<AppState>,
+    _signed_in: Access,
+    headers: HeaderMap,
     Path(device_id): Path<String>,
     Json(payload): Json<HeartbeatRequest>,
 ) -> impl IntoResponse {
@@ -112,7 +134,10 @@ pub async fn heartbeat(
     )
     .await
     {
-        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(true) => {
+            record_sign_in(&state, &device_id, &headers).await;
+            StatusCode::NO_CONTENT.into_response()
+        }
         Ok(false) => (StatusCode::NOT_FOUND, "device not found").into_response(),
         Err(e) => {
             tracing::error!(error = %e, "failed to update heartbeat");

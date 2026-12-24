@@ -46,16 +46,13 @@ fn mint_assertion_jwt(
 // Data-only so the app decides whether a user-visible notification is warranted.
 // Normal priority is deferred by Doze for hours, so a fresh release would not
 // show up until the device next wakes for maintenance.
-fn refresh_message(device_token: &str, project_slug: &str, channel: &str) -> serde_json::Value {
+// Names no project: the message also reaches guests, who may not be meant to know of it.
+fn refresh_message(device_token: &str) -> serde_json::Value {
     serde_json::json!({
         "message": {
             "token": device_token,
             "android": { "priority": "high" },
-            "data": {
-                "type": "refresh",
-                "projectSlug": project_slug,
-                "channel": channel,
-            }
+            "data": { "type": "refresh" }
         }
     })
 }
@@ -137,7 +134,7 @@ impl FcmClient {
         let mut fail_count = 0u32;
 
         for device_token in tokens {
-            let payload = refresh_message(device_token, project_slug, channel);
+            let payload = refresh_message(device_token);
 
             match self
                 .http_client
@@ -191,13 +188,14 @@ mod tests {
 
     #[test]
     fn refresh_message_is_high_priority_data_message() {
-        let msg = refresh_message("device-tok", "kobbler", "stable");
+        let msg = refresh_message("device-tok");
 
         assert_eq!(msg["message"]["token"], "device-tok");
         assert_eq!(msg["message"]["android"]["priority"], "high");
-        assert_eq!(msg["message"]["data"]["type"], "refresh");
-        assert_eq!(msg["message"]["data"]["projectSlug"], "kobbler");
-        assert_eq!(msg["message"]["data"]["channel"], "stable");
+        assert_eq!(
+            msg["message"]["data"],
+            serde_json::json!({ "type": "refresh" })
+        );
         assert!(msg["message"].get("notification").is_none());
     }
 

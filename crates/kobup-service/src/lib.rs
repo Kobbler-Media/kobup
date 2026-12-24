@@ -158,6 +158,7 @@ pub fn create_router(state: AppState) -> Router {
         )
         // Admin devices
         .route("/api/v1/admin/devices", get(admin::devices::list))
+        .route("/api/v1/admin/devices/{id}", delete(admin::devices::remove))
         // Admin tokens
         .route(
             "/api/v1/admin/tokens",

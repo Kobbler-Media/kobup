@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM devices WHERE id = ? RETURNING auth_token_id, guest_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "auth_token_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "devices",
+            "name": "auth_token_id"
+          }
+        }
+      },
+      {
+        "name": "guest_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "devices",
+            "name": "guest_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "e4be4c750531ab463c77bad71aed9cf533defa712c39377d8cb80707a7fdafde"
+}

@@ -7,11 +7,15 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::repositories::{guests, projects::icon_url};
-use crate::routes::Guest;
+use crate::repositories::{guests, projects::KOBUP_SLUG, projects::icon_url};
+use crate::routes::Access;
 
-/// Guests get Kobup's own updates alongside what was shared with them.
-const KOBUP_SLUG: &str = "kobup";
+enum Projects {
+    All,
+    Public,
+    PublicAnd(String),
+    Only(String),
+}
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,12 +69,14 @@ struct LatestVersion {
 
 pub async fn catalog(
     State(state): State<AppState>,
-    guest: Option<Guest>,
+    access: Access,
     Query(params): Query<CatalogQuery>,
 ) -> impl IntoResponse {
-    let items = match guest {
-        Some(guest) => guest_items(&state, &guest, params).await,
-        None => items(&state, params, None).await,
+    let items = match access {
+        Access::Guest(id) => guest_items(&state, &id, params).await,
+        Access::Project(id) => items(&state, params, Projects::PublicAnd(id)).await,
+        Access::Public => items(&state, params, Projects::Public).await,
+        Access::All => items(&state, params, Projects::All).await,
     };
     match items {
         Ok(items) => Json(items).into_response(),
@@ -81,32 +87,32 @@ pub async fn catalog(
     }
 }
 
+/// What was shared with the guest, plus Kobup so it can update itself.
 async fn guest_items(
     state: &AppState,
-    guest: &Guest,
+    guest_id: &str,
     params: CatalogQuery,
 ) -> Result<Vec<CatalogItem>, sqlx::Error> {
     let mut shared = Vec::new();
-    for app in guests::apps(&state.pool, &guest.id).await? {
+    for app in guests::apps(&state.pool, guest_id).await? {
         let params = CatalogQuery {
             channel: Some(app.channel),
             ..params.clone()
         };
-        shared.extend(items(state, params, Some(&app.project_id)).await?);
+        shared.extend(items(state, params, Projects::Only(app.project_id)).await?);
     }
     if !shared.iter().any(|item| item.slug == KOBUP_SLUG) {
-        let public = items(state, params, None).await?;
+        let public = items(state, params, Projects::Public).await?;
         shared.extend(public.into_iter().filter(|item| item.slug == KOBUP_SLUG));
     }
     shared.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(shared)
 }
 
-/// Public projects, or just `project_id` whatever its visibility.
 async fn items(
     state: &AppState,
     params: CatalogQuery,
-    project_id: Option<&str>,
+    projects: Projects,
 ) -> Result<Vec<CatalogItem>, sqlx::Error> {
     // Dynamic SQL: uses runtime sqlx::query_as() because the WHERE clauses
     // vary based on search/filter parameters. Cannot use compile-time query! macros.
@@ -131,12 +137,17 @@ async fn items(
         bind_values.push(channel.clone());
     }
 
-    let project_filter = match project_id {
-        Some(id) => {
-            bind_values.push(id.to_string());
+    let project_filter = match projects {
+        Projects::All => "TRUE",
+        Projects::Public => "p.visibility = 'public'",
+        Projects::PublicAnd(id) => {
+            bind_values.push(id);
+            "(p.visibility = 'public' OR p.id = ?)"
+        }
+        Projects::Only(id) => {
+            bind_values.push(id);
             "p.id = ?"
         }
-        None => "p.visibility = 'public'",
     };
 
     let mut sql = format!(

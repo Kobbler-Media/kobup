@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE devices SET auth_token_id = (SELECT id FROM auth_tokens WHERE token_hash = ?1 AND scope = 'device' AND revoked = 0), guest_id = (SELECT id FROM guests WHERE token_hash = ?1) WHERE id = ?2 AND auth_token_id IS NULL AND guest_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "4d28e6ec1277280e5c19c47dd13876500fd17412368019ae3b1eeb4ebe5cc5f2"
+}

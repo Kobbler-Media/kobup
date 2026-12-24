@@ -27,12 +27,14 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - Use `sqlx::query!` / `query_as!` / `query_scalar!` macros (compile-time checked)
 - After changing any SQL, run `make sqlx-prepare` to regenerate the `.sqlx/` cache
 - Dynamic SQL (catalog search, project update) uses runtime `sqlx::query()` — these are the exceptions
-- Auth extractors in `routes/mod.rs`: `SessionUser` (any web user), `AuthUser` (admin role), `DeviceAuth` (device), `CiAuth` (CI), `AnyAuth`, `ShareAuth` (admin session or an admin's device), `Option<Guest>` (public routes that narrow for guests)
+- Auth extractors in `routes/mod.rs`: `SessionUser` (any web user), `AuthUser` (admin role), `CiAuth` (CI), `ShareAuth` (admin session or an admin's device), `Access` (public routes: what the caller may see; a bearer token that no longer works is a 401, never anonymous)
 - Tokens SHA-256 hashed before storage, never stored plaintext
 - Session cookie: `kobup_session` (HttpOnly, SameSite=Lax)
 - Passkeys (`src/passkeys.rs`, webauthn-rs) sign in to a normal `session`. The relying party is the first of `KOBUP_WEB_ORIGINS`, else `KOBUP_BASE_URL`; without a domain name there they are off
 - Project icons are rendered from the APK's launcher icon (`src/apk_icon/`) on upload and publish, unless an admin uploaded one (`projects.icon_custom`)
 - Share links (`/share/{token}` in the web UI) give one project without a login: a single release (`release_id` set, kept by retention while the link lives) or a channel's latest. The latter can also be opened in Kobup (`kobup://share/{token}?server=`), which joins as a guest
+- Private projects (`projects.visibility`) are only in the catalog and `latest` for paired devices, CI and guests they were shared with. The `kobup` project has to stay public
+- Removing a device revokes the sign-in recorded on it at register or heartbeat
 - PIN login is delegated to an external PIN broker (default `https://pin.biboop.com`, override with `KOBUP_PIN_SERVICE_URL` / `-PpinServiceUrl`), namespace `kobup`
 - Config from env vars via `Config::from_env()`
 - SQLite with WAL mode, foreign keys enabled
@@ -44,7 +46,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 
 - `session` — web password or passkey login, 30-day expiry; what it can do depends on the user's role:
   `admin` (everything) or `viewer` (browse projects/releases, PIN-authorise their own devices)
-- `device` — PIN flow, 365-day expiry, read-only (catalog/download/register), plus managing share links when an admin approved it
+- `device` — PIN flow, 365-day expiry renewed at each heartbeat, read-only (catalog/download/register), plus managing share links when an admin approved it
 - guest — a device that joined by share link (`guests` table, no user). Its catalog is the projects of its live links, on the links' channels, plus Kobup itself
 - `ci` — PIN flow or admin-created API token, 90-day expiry, write (create projects unless project-scoped, upload/publish/push-refresh)
 

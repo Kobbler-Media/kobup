@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::repositories::{self, projects::Project};
-use crate::routes::Guest;
+use crate::routes::Access;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,12 +44,12 @@ struct DexMetadataRef {
 
 pub async fn latest_by_slug(
     State(state): State<AppState>,
-    guest: Option<Guest>,
+    access: Access,
     Path(slug): Path<String>,
     Query(params): Query<LatestQuery>,
 ) -> Response {
     match repositories::projects::get_by_slug(&state.pool, &slug).await {
-        Ok(Some(project)) => latest(&state, project, guest, params).await,
+        Ok(Some(project)) => latest(&state, project, access, params).await,
         Ok(None) => (StatusCode::NOT_FOUND, "project not found").into_response(),
         Err(e) => {
             tracing::error!(error = %e, "failed to get project");
@@ -60,12 +60,12 @@ pub async fn latest_by_slug(
 
 pub async fn latest_by_package(
     State(state): State<AppState>,
-    guest: Option<Guest>,
+    access: Access,
     Path(package_name): Path<String>,
     Query(params): Query<LatestQuery>,
 ) -> Response {
     match repositories::projects::get_by_package_name(&state.pool, &package_name).await {
-        Ok(Some(project)) => latest(&state, project, guest, params).await,
+        Ok(Some(project)) => latest(&state, project, access, params).await,
         Ok(None) => (StatusCode::NOT_FOUND, "package not found").into_response(),
         Err(e) => {
             tracing::error!(error = %e, "failed to find project by package_name");
@@ -77,19 +77,28 @@ pub async fn latest_by_package(
 async fn latest(
     state: &AppState,
     project: Project,
-    guest: Option<Guest>,
+    access: Access,
     params: LatestQuery,
 ) -> Response {
-    let shared = match guest {
-        Some(guest) => match repositories::guests::apps(&state.pool, &guest.id).await {
+    let shared = match &access {
+        Access::Guest(id) => match repositories::guests::apps(&state.pool, id).await {
             Ok(apps) => apps.into_iter().find(|a| a.project_id == project.id),
             Err(e) => {
                 tracing::error!(error = %e, "failed to list a guest's apps");
                 return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
             }
         },
-        None => None,
+        _ => None,
     };
+    let visible = match &access {
+        Access::All => true,
+        Access::Project(id) => project.is_public() || *id == project.id,
+        Access::Guest(_) => project.is_public() || shared.is_some(),
+        Access::Public => project.is_public(),
+    };
+    if !visible {
+        return (StatusCode::NOT_FOUND, "project not found").into_response();
+    }
     let channel_name = shared
         .map(|app| app.channel)
         .or(params.channel)

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE auth_tokens SET revoked = 1 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "97e5826bd700dec1ede33d305504e2a7e702e982aba9b1efba35e8c77b6b2c21"
+}

@@ -144,32 +144,6 @@ where
     }
 }
 
-/// Device auth (scope=device, long-lived read-only token).
-#[derive(Debug, Clone)]
-pub struct DeviceAuth {
-    pub user_id: String,
-}
-
-impl<S> FromRequestParts<S> for DeviceAuth
-where
-    S: Send + Sync,
-    AppState: FromRef<S>,
-{
-    type Rejection = AuthRejection;
-
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let app_state = AppState::from_ref(state);
-        let token = extract_bearer(&parts.headers).unwrap_or_default();
-
-        let user_id = auth_tokens::validate_token(&app_state.pool, &token, "device")
-            .await
-            .map_err(|_| AuthRejection::Unauthorized)?
-            .ok_or(AuthRejection::Unauthorized)?;
-
-        Ok(DeviceAuth { user_id })
-    }
-}
-
 /// CI auth (API token with project scoping).
 #[derive(Debug, Clone)]
 pub struct CiAuth {
@@ -202,52 +176,55 @@ where
     }
 }
 
-/// Any valid auth (web session, device, or CI).
+/// What a caller of the public routes may see. A credential that no longer works is refused rather
+/// than treated as no credential, or a removed guest would be shown the whole public catalog.
 #[derive(Debug, Clone)]
-pub enum AnyAuth {
-    Session(SessionUser),
-    Device(DeviceAuth),
-    Ci(CiAuth),
+pub enum Access {
+    Public,
+    /// Public projects and this one.
+    Project(String),
+    /// Only what the guest's links are for.
+    Guest(String),
+    All,
 }
 
-impl<S> FromRequestParts<S> for AnyAuth
+impl<S> FromRequestParts<S> for Access
 where
     S: Send + Sync,
     AppState: FromRef<S>,
 {
-    type Rejection = AuthRejection;
+    type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let app_state = AppState::from_ref(state);
-        let token = extract_bearer(&parts.headers)
-            .or_else(|| extract_session_cookie(&parts.headers))
-            .unwrap_or_default();
-
-        if token.is_empty() {
-            return Err(AuthRejection::Unauthorized);
+        let Some(token) = extract_bearer(&parts.headers) else {
+            return Ok(Access::Public);
+        };
+        match access_for(&app_state, &token).await {
+            Ok(Some(access)) => Ok(access),
+            Ok(None) => Err(AuthRejection::Unauthorized.into_response()),
+            Err(e) => {
+                tracing::error!(error = %e, "failed to check credentials");
+                Err((StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response())
+            }
         }
-
-        if let Ok(Some((user_id, role))) =
-            auth_tokens::validate_with_role(&app_state.pool, &token, "session").await
-            && let Some(role) = Role::parse(&role)
-        {
-            return Ok(AnyAuth::Session(SessionUser { user_id, role }));
-        }
-
-        // Try device scope
-        if let Ok(Some(user_id)) =
-            auth_tokens::validate_token(&app_state.pool, &token, "device").await
-        {
-            return Ok(AnyAuth::Device(DeviceAuth { user_id }));
-        }
-
-        // Try CI token
-        if let Ok(Some(project_id)) = api_tokens::validate(&app_state.pool, &token).await {
-            return Ok(AnyAuth::Ci(CiAuth { project_id }));
-        }
-
-        Err(AuthRejection::Unauthorized)
     }
+}
+
+async fn access_for(state: &AppState, token: &str) -> Result<Option<Access>, sqlx::Error> {
+    for scope in ["device", "session", "ci"] {
+        if auth_tokens::validate_token(&state.pool, token, scope)
+            .await?
+            .is_some()
+        {
+            return Ok(Some(Access::All));
+        }
+    }
+    if let Some(guest_id) = guests::find(&state.pool, token).await? {
+        return Ok(Some(Access::Guest(guest_id)));
+    }
+    let ci = api_tokens::validate(&state.pool, token).await?;
+    Ok(ci.map(|project| project.map_or(Access::All, Access::Project)))
 }
 
 // ---------------------------------------------------------------------------

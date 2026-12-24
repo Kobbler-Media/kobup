@@ -214,6 +214,29 @@ pub async fn update(
     Path(id): Path<String>,
     Json(payload): Json<UpdateProjectRequest>,
 ) -> impl IntoResponse {
+    match payload.visibility.as_deref() {
+        None | Some("public") => {}
+        Some("private") => match repositories::projects::get_by_id(&state.pool, &id).await {
+            // Every install, guests included, updates itself from this project.
+            Ok(Some(project)) if project.slug == repositories::projects::KOBUP_SLUG => {
+                return (StatusCode::BAD_REQUEST, "Kobup itself has to stay public")
+                    .into_response();
+            }
+            Ok(_) => {}
+            Err(e) => {
+                tracing::error!(error = %e, "failed to get project");
+                return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
+            }
+        },
+        Some(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                "visibility must be public or private",
+            )
+                .into_response();
+        }
+    }
+
     let input = repositories::projects::UpdateProjectInput {
         name: payload.name,
         description: payload.description,
