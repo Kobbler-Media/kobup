@@ -52,6 +52,7 @@
             <h3>{project.name}</h3>
             <span class="project-slug">{project.slug}</span>
           </div>
+          {#if project.visibility === 'private'}<span class="badge">Private</span>{/if}
         </div>
         {#if project.packageName}
           <span class="project-package">{project.packageName}</span>

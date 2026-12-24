@@ -260,6 +260,10 @@ export async function listDevices(): Promise<Device[]> {
   return request('/api/v1/admin/devices');
 }
 
+export async function removeDevice(id: string): Promise<void> {
+  return request(`/api/v1/admin/devices/${id}`, { method: 'DELETE' });
+}
+
 // Tokens
 export async function listTokens(): Promise<ApiToken[]> {
   return request('/api/v1/admin/tokens');

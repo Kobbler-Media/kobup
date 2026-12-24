@@ -78,6 +78,10 @@ export interface Device {
   appVersionCode: number | null;
   lastSeenAt: string;
   createdAt: string;
+  /** Who paired it. Null for guests, and until the device next checks in. */
+  userEmail: string | null;
+  guest: boolean;
+  sharedAs: string | null;
 }
 
 export interface ApiToken {
@@ -119,6 +123,7 @@ export interface UpdateProjectInput {
   name?: string;
   description?: string;
   packageName?: string;
+  visibility?: 'public' | 'private';
   maxReleasesPerChannel?: number | null;
 }
 

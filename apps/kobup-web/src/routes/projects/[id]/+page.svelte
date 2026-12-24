@@ -35,6 +35,7 @@
   let editDescription = $state('');
   let editPackageName = $state('');
   let editMaxReleases = $state<number | null>(null);
+  let editPrivate = $state(false);
   let saving = $state(false);
 
   // Channel state
@@ -64,6 +65,7 @@
       editDescription = p.description;
       editPackageName = p.packageName;
       editMaxReleases = p.maxReleasesPerChannel ?? null;
+      editPrivate = p.visibility === 'private';
       if (p.channels.length > 0) {
         uploadChannel = p.channels.find((c) => c.isDefault)?.name || p.channels[0].name;
       }
@@ -88,6 +90,7 @@
         name: editName,
         description: editDescription || undefined,
         packageName: editPackageName || undefined,
+        visibility: editPrivate ? 'private' : 'public',
         maxReleasesPerChannel: editMaxReleases
       });
       message = 'Project updated.';
@@ -467,6 +470,18 @@
             Older releases beyond this count are pruned hourly. Empty uses the global default.
           </p>
         </div>
+        {#if project.slug !== 'kobup'}
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" bind:checked={editPrivate} />
+              Private
+            </label>
+            <p class="text-muted text-sm" style="margin-top: 4px">
+              Only paired devices and people with a share link can see this app. Otherwise anyone
+              who can reach this server can.
+            </p>
+          </div>
+        {/if}
         <p class="text-muted text-sm" style="margin-bottom: 12px">Slug: {project.slug}</p>
         <button onclick={handleSave} disabled={saving}>
           {saving ? 'Saving...' : 'Save Changes'}
