@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO guest_links (guest_id, share_link_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d298a5061d2ebc6dac31dccd7b036605221b5d7be249d1fc1eb6b628bef9f52c"
+}

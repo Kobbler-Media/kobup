@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, project_id, channel_id, version_code, version_name, release_notes, source_type, source_ref, published_at, created_at FROM releases WHERE project_id = ? AND channel_id = ? ORDER BY version_code DESC LIMIT -1 OFFSET ?",
+  "query": "SELECT id, project_id, channel_id, version_code, version_name, release_notes, source_type, source_ref, published_at, created_at FROM releases WHERE id IN (SELECT id FROM releases WHERE project_id = ? AND channel_id = ? ORDER BY version_code DESC LIMIT -1 OFFSET ?) AND id NOT IN (SELECT release_id FROM share_links WHERE release_id IS NOT NULL AND (expires_at IS NULL OR expires_at > datetime('now')))",
   "describe": {
     "columns": [
       {
@@ -130,5 +130,5 @@
       false
     ]
   },
-  "hash": "0c9ed4868b843584725c082a14327d3bada7afd0568a655a37516fbd9b4e3166"
+  "hash": "d61b76293cf248da284b1e8b7373b56e012dcd378df8edb9a91e214a79a49b9b"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT s.id, s.name, c.name AS channel, s.expires_at, s.last_used_at, s.created_at FROM share_links s JOIN channels c ON c.id = s.channel_id WHERE s.project_id = ? ORDER BY s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id, s.name, c.name AS channel, r.version_name AS \"version_name?: String\",\n         (SELECT COUNT(*) FROM guest_links g WHERE g.share_link_id = s.id) AS \"devices!: i64\",\n         s.expires_at, s.last_used_at, s.created_at\n         FROM share_links s JOIN channels c ON c.id = s.channel_id\n         LEFT JOIN releases r ON r.id = s.release_id\n         WHERE s.project_id = ? ORDER BY s.created_at DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,25 @@
         }
       },
       {
-        "name": "expires_at",
+        "name": "version_name?: String",
         "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "version_name"
+          }
+        }
+      },
+      {
+        "name": "devices!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "expires_at",
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +66,7 @@
       },
       {
         "name": "last_used_at",
-        "ordinal": 4,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +77,7 @@
       },
       {
         "name": "created_at",
-        "ordinal": 5,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -78,9 +95,11 @@
       false,
       false,
       true,
+      false,
+      true,
       true,
       false
     ]
   },
-  "hash": "9d5a09a747111f423067b5bcf26bb2c609cb2ae8d14f41482d71e7e078ff942a"
+  "hash": "1638596277686f88d768ae4c93d71a616ed22da2684b8f1f1ae656328372004e"
 }

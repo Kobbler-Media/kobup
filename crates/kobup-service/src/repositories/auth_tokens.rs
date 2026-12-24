@@ -45,17 +45,20 @@ pub async fn validate_token(
     Ok(row)
 }
 
-pub async fn validate_session(
+/// Validate a token with the given scope. Returns the user's id and role if valid.
+pub async fn validate_with_role(
     pool: &DbPool,
     token: &str,
+    scope: &str,
 ) -> super::Result<Option<(String, String)>> {
     if token.is_empty() {
         return Ok(None);
     }
     let token_hash = hash_token(token);
     let row = sqlx::query!(
-        "SELECT u.id, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.scope = 'session' AND t.revoked = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
+        "SELECT u.id, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.scope = ? AND t.revoked = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
         token_hash,
+        scope,
     )
     .fetch_optional(pool)
     .await?;

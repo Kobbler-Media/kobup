@@ -28,6 +28,14 @@ fn non_blank(value: Option<String>) -> Option<String> {
 }
 
 impl Config {
+    /// Where people reach the web UI, for links that leave the server.
+    pub fn web_url(&self) -> &str {
+        self.web_origins
+            .first()
+            .unwrap_or(&self.base_url)
+            .trim_end_matches('/')
+    }
+
     pub fn from_env() -> Self {
         let database_url =
             env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:data/kobup.db?mode=rwc".into());

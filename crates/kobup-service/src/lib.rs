@@ -213,6 +213,7 @@ pub fn create_router(state: AppState) -> Router {
             get(public::download::dex_metadata),
         )
         .route("/api/v1/share/{token}", get(public::share::get))
+        .route("/api/v1/share/{token}/join", post(public::share::join))
         // Public devices
         .route("/api/v1/devices/register", post(public::devices::register))
         .route(

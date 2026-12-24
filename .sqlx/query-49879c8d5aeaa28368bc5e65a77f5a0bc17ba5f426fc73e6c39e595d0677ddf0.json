@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.scope = 'session' AND t.revoked = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
+  "query": "SELECT u.id, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.scope = ? AND t.revoked = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "578c6e0e1400e955bb5881e326c2c53d52603b0f0492763c51bfb39ecd678907"
+  "hash": "49879c8d5aeaa28368bc5e65a77f5a0bc17ba5f426fc73e6c39e595d0677ddf0"
 }

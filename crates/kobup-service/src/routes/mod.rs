@@ -4,14 +4,14 @@ pub mod health;
 pub mod public;
 mod release_upload;
 
-use axum::extract::{FromRef, FromRequestParts};
+use axum::extract::{FromRef, FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 
 use crate::AppState;
 use crate::auth::Role;
-use crate::repositories::{api_tokens, auth_tokens};
+use crate::repositories::{api_tokens, auth_tokens, guests};
 
 // ---------------------------------------------------------------------------
 // Auth extractors
@@ -58,7 +58,7 @@ where
             .or_else(|| extract_session_cookie(&parts.headers))
             .unwrap_or_default();
 
-        let (user_id, role) = auth_tokens::validate_session(&app_state.pool, &token)
+        let (user_id, role) = auth_tokens::validate_with_role(&app_state.pool, &token, "session")
             .await
             .map_err(|_| AuthRejection::Unauthorized)?
             .ok_or(AuthRejection::Unauthorized)?;
@@ -83,6 +83,64 @@ where
         Ok(AuthUser {
             user_id: session.user_id,
         })
+    }
+}
+
+/// An admin at the web UI, or a device one of them paired: Kobup can share apps itself.
+#[derive(Debug, Clone)]
+pub struct ShareAuth;
+
+impl<S> FromRequestParts<S> for ShareAuth
+where
+    S: Send + Sync,
+    AppState: FromRef<S>,
+{
+    type Rejection = AuthRejection;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let app_state = AppState::from_ref(state);
+        if let Some(token) = extract_bearer(&parts.headers)
+            && let Ok(Some((_, role))) =
+                auth_tokens::validate_with_role(&app_state.pool, &token, "device").await
+        {
+            return match Role::parse(&role) {
+                Some(Role::Admin) => Ok(ShareAuth),
+                _ => Err(AuthRejection::Forbidden),
+            };
+        }
+        AuthUser::from_request_parts(parts, state).await?;
+        Ok(ShareAuth)
+    }
+}
+
+/// A Kobup install set up from a share link. Extract as `Option<Guest>`: any other caller is None.
+#[derive(Debug, Clone)]
+pub struct Guest {
+    pub id: String,
+}
+
+impl<S> OptionalFromRequestParts<S> for Guest
+where
+    S: Send + Sync,
+    AppState: FromRef<S>,
+{
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &S,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        let app_state = AppState::from_ref(state);
+        let Some(token) = extract_bearer(&parts.headers) else {
+            return Ok(None);
+        };
+        match guests::find(&app_state.pool, &token).await {
+            Ok(id) => Ok(id.map(|id| Guest { id })),
+            Err(e) => {
+                tracing::error!(error = %e, "failed to look up guest");
+                Err((StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response())
+            }
+        }
     }
 }
 
@@ -170,7 +228,7 @@ where
         }
 
         if let Ok(Some((user_id, role))) =
-            auth_tokens::validate_session(&app_state.pool, &token).await
+            auth_tokens::validate_with_role(&app_state.pool, &token, "session").await
             && let Some(role) = Role::parse(&role)
         {
             return Ok(AnyAuth::Session(SessionUser { user_id, role }));

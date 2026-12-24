@@ -2674,7 +2674,6 @@ async fn share_link_opens_the_latest_release_without_a_login() {
     let (client, base_url, token, pool, _root) = setup_with_pool().await;
     let project = create_project(&client, &base_url, &token, "shared", "Shared App").await;
     let id = project["id"].as_str().unwrap();
-    let channel = project["channels"][0]["id"].as_str().unwrap();
     let links = format!("{base_url}/api/v1/admin/projects/{id}/share-links");
     let create = async |body: Value| {
         client
@@ -2693,7 +2692,7 @@ async fn share_link_opens_the_latest_release_without_a_login() {
             .unwrap()
     };
 
-    let resp = create(json!({"name": "Mum", "channelId": channel, "expiresInDays": 7})).await;
+    let resp = create(json!({"name": "Mum", "channel": "stable", "expiresInDays": 7})).await;
     assert_eq!(resp.status(), StatusCode::CREATED);
     let created: Value = resp.json().await.unwrap();
     let share = created["token"].as_str().unwrap();
@@ -2737,7 +2736,7 @@ async fn share_link_opens_the_latest_release_without_a_login() {
         .unwrap();
     assert_eq!(open(share).await.status(), StatusCode::NOT_FOUND);
 
-    let resp = create(json!({"name": "Forever", "channelId": channel})).await;
+    let resp = create(json!({"name": "Forever", "channel": "stable"})).await;
     let created: Value = resp.json().await.unwrap();
     let share = created["token"].as_str().unwrap();
     assert_eq!(open(share).await.status(), StatusCode::OK);
@@ -2757,31 +2756,33 @@ async fn share_links_are_for_admins_and_validated() {
     let (client, base_url, token) = setup().await;
     let viewer = create_viewer(&client, &base_url, &token).await;
     let project = create_project(&client, &base_url, &token, "one", "One").await;
-    let other = create_project(&client, &base_url, &token, "two", "Two").await;
     let id = project["id"].as_str().unwrap();
-    let channel = &project["channels"][0]["id"];
-    let foreign = &other["channels"][0]["id"];
 
     for (auth, body, expected) in [
         (
             &viewer,
-            json!({"name": "x", "channelId": channel}),
+            json!({"name": "x", "channel": "stable"}),
             StatusCode::FORBIDDEN,
         ),
         (
             &token,
-            json!({"name": " ", "channelId": channel}),
+            json!({"name": " ", "channel": "stable"}),
             StatusCode::BAD_REQUEST,
         ),
         (
             &token,
-            json!({"name": "x", "channelId": foreign}),
+            json!({"name": "x", "channel": "nightly"}),
             StatusCode::NOT_FOUND,
         ),
         (
             &token,
-            json!({"name": "x", "channelId": channel, "expiresInDays": 0}),
+            json!({"name": "x", "channel": "stable", "expiresInDays": 0}),
             StatusCode::BAD_REQUEST,
+        ),
+        (
+            &token,
+            json!({"name": "x", "channel": "stable", "versionCode": 9}),
+            StatusCode::NOT_FOUND,
         ),
     ] {
         let resp = client
@@ -2792,6 +2793,300 @@ async fn share_links_are_for_admins_and_validated() {
             .await
             .unwrap();
         assert_eq!(resp.status(), expected, "{body}");
+    }
+}
+
+async fn share(
+    client: &Client,
+    base_url: &str,
+    token: &str,
+    project: &Value,
+    body: Value,
+) -> Value {
+    let id = project["id"].as_str().unwrap();
+    let resp = client
+        .post(format!("{base_url}/api/v1/admin/projects/{id}/share-links"))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED, "{body}");
+    resp.json().await.unwrap()
+}
+
+async fn join(
+    client: &Client,
+    base_url: &str,
+    link: &Value,
+    guest: Option<&str>,
+) -> reqwest::Response {
+    let share = link["token"].as_str().unwrap();
+    let mut req = client.post(format!("{base_url}/api/v1/share/{share}/join"));
+    if let Some(guest) = guest {
+        req = req.bearer_auth(guest);
+    }
+    req.send().await.unwrap()
+}
+
+async fn catalog_versions(client: &Client, base_url: &str, token: &str) -> Vec<(String, i64)> {
+    let items: Vec<Value> = client
+        .get(format!("{base_url}/api/v1/catalog?channel=stable"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    items
+        .iter()
+        .map(|i| {
+            (
+                i["slug"].as_str().unwrap().to_string(),
+                i["latestVersion"]["versionCode"].as_i64().unwrap_or(0),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn share_link_for_one_version_stays_on_it_and_outlives_retention() {
+    let (client, base_url, token, pool, root) = setup_with_pool().await;
+    let project = create_project(&client, &base_url, &token, "pinned", "Pinned").await;
+    let id = project["id"].as_str().unwrap();
+    for code in 1..=3 {
+        let apk = create_test_apk("com.pinned", code, &format!("{code}.0"));
+        upload_published(&client, &base_url, &token, id, "stable", apk).await;
+    }
+    let one = json!({"name": "Bug report", "channel": "stable", "versionCode": 1});
+    let link = share(&client, &base_url, &token, &project, one).await;
+    let open = async || -> Value {
+        let share = link["token"].as_str().unwrap();
+        let url = format!("{base_url}/api/v1/share/{share}");
+        client.get(url).send().await.unwrap().json().await.unwrap()
+    };
+
+    let page = open().await;
+    assert_eq!(page["release"]["versionName"], "1.0");
+    assert_eq!(page["updates"], false);
+    assert_eq!(
+        join(&client, &base_url, &link, None).await.status(),
+        StatusCode::CONFLICT
+    );
+
+    let storage = LocalStorage::new(&root);
+    let versions = async || -> Vec<i64> {
+        sqlx::query_scalar("SELECT version_code FROM releases ORDER BY version_code")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    kobup_service::retention::prune_old_releases(&pool, &storage, 1).await;
+    assert_eq!(versions().await, [1, 3]);
+    assert_eq!(open().await["release"]["versionName"], "1.0");
+
+    sqlx::query("UPDATE share_links SET expires_at = datetime('now', '-1 minute')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    kobup_service::retention::prune_old_releases(&pool, &storage, 1).await;
+    assert_eq!(versions().await, [3]);
+}
+
+#[tokio::test]
+async fn guests_follow_only_what_was_shared_until_the_link_goes() {
+    let (client, base_url, token, pool, _root) = setup_with_pool().await;
+    let mut projects = Vec::new();
+    for slug in ["kobup", "first", "second", "secret"] {
+        let project = create_project(&client, &base_url, &token, slug, slug).await;
+        let id = project["id"].as_str().unwrap();
+        let apk = create_test_apk(&format!("com.{slug}"), 1, "1.0");
+        upload_published(&client, &base_url, &token, id, "stable", apk).await;
+        projects.push(project);
+    }
+    let first = &projects[1];
+    let first_id = first["id"].as_str().unwrap();
+    client
+        .post(format!(
+            "{base_url}/api/v1/admin/projects/{first_id}/channels"
+        ))
+        .bearer_auth(&token)
+        .json(&json!({"name": "beta"}))
+        .send()
+        .await
+        .unwrap();
+    let beta = create_test_apk("com.first", 2, "2.0-beta");
+    upload_published(&client, &base_url, &token, first_id, "beta", beta).await;
+    // A link reaches its app even when the public catalog does not list it.
+    sqlx::query("UPDATE projects SET visibility = 'private' WHERE slug = 'first'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let link = share(
+        &client,
+        &base_url,
+        &token,
+        first,
+        json!({"name": "a", "channel": "beta"}),
+    )
+    .await;
+    let resp = join(&client, &base_url, &link, None).await;
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let joined: Value = resp.json().await.unwrap();
+    let guest = joined["token"].as_str().unwrap();
+
+    let app = |slug: &str, code: i64| (slug.to_string(), code);
+    assert_eq!(
+        catalog_versions(&client, &base_url, guest).await,
+        [app("first", 2), app("kobup", 1)]
+    );
+    let latest: Value = client
+        .get(format!(
+            "{base_url}/api/v1/projects/first/latest?channel=stable"
+        ))
+        .bearer_auth(guest)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(latest["versionCode"], 2, "the link decides the channel");
+
+    let more = share(
+        &client,
+        &base_url,
+        &token,
+        &projects[2],
+        json!({"name": "b", "channel": "stable"}),
+    )
+    .await;
+    let resp = join(&client, &base_url, &more, Some(guest)).await;
+    let joined: Value = resp.json().await.unwrap();
+    assert_eq!(
+        joined["token"], guest,
+        "a second link adds to the same guest"
+    );
+    assert_eq!(
+        catalog_versions(&client, &base_url, guest).await,
+        [app("first", 2), app("kobup", 1), app("second", 1)]
+    );
+
+    let listed: Value = client
+        .get(format!(
+            "{base_url}/api/v1/admin/projects/{first_id}/share-links"
+        ))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(listed[0]["devices"], 1);
+
+    for (auth, path) in [
+        (guest, format!("projects/{first_id}/share-links")),
+        (guest, "projects".to_string()),
+    ] {
+        let resp = client
+            .get(format!("{base_url}/api/v1/admin/{path}"))
+            .bearer_auth(auth)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
+
+    let id = link["id"].as_str().unwrap();
+    client
+        .delete(format!("{base_url}/api/v1/admin/share-links/{id}"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    sqlx::query("UPDATE share_links SET expires_at = datetime('now', '-1 minute')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        catalog_versions(&client, &base_url, guest).await,
+        [app("kobup", 1)]
+    );
+    assert_eq!(
+        join(&client, &base_url, &more, None).await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn only_an_admins_device_can_share() {
+    let (client, base_url, token, pool, _root) =
+        setup_with(|c| c.web_origins = vec!["https://apps.example.com".to_string()]).await;
+    create_viewer(&client, &base_url, &token).await;
+    let project = create_project(&client, &base_url, &token, "app", "App").await;
+    let id = project["id"].as_str().unwrap();
+    let links = format!("{base_url}/api/v1/admin/projects/{id}/share-links");
+
+    for (role, expected) in [
+        ("admin", StatusCode::CREATED),
+        ("viewer", StatusCode::FORBIDDEN),
+    ] {
+        let user: String = sqlx::query_scalar("SELECT id FROM users WHERE role = ?")
+            .bind(role)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let device = format!("{role}-device");
+        kobup_service::repositories::auth_tokens::create(&pool, &user, &device, "device", None)
+            .await
+            .unwrap();
+        let resp = client
+            .post(&links)
+            .bearer_auth(&device)
+            .json(&json!({"name": "x", "channel": "stable"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), expected, "{role}");
+        if expected != StatusCode::CREATED {
+            continue;
+        }
+        let link: Value = resp.json().await.unwrap();
+        let share = link["token"].as_str().unwrap();
+        assert_eq!(
+            link["url"],
+            format!("https://apps.example.com/share/{share}")
+        );
+
+        let listed = client
+            .get(&links)
+            .bearer_auth(&device)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(listed.status(), StatusCode::OK);
+        let link_id = link["id"].as_str().unwrap();
+        let removed = client
+            .delete(format!("{base_url}/api/v1/admin/share-links/{link_id}"))
+            .bearer_auth(&device)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(removed.status(), StatusCode::NO_CONTENT);
+        let projects = client
+            .get(format!("{base_url}/api/v1/admin/projects"))
+            .bearer_auth(&device)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            projects.status(),
+            StatusCode::UNAUTHORIZED,
+            "nothing else opens up"
+        );
     }
 }
 

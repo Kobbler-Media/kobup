@@ -7,6 +7,7 @@ pub mod channels;
 pub mod device_push_tokens;
 pub mod devices;
 pub mod dex_metadata;
+pub mod guests;
 pub mod install_events;
 pub mod passkeys;
 pub mod projects;

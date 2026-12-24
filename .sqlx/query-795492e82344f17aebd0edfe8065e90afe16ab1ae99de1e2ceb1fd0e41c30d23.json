@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE share_links SET last_used_at = datetime('now') WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > datetime('now')) RETURNING project_id, channel_id",
+  "query": "SELECT s.project_id, c.name AS channel FROM guest_links g JOIN share_links s ON s.id = g.share_link_id JOIN channels c ON c.id = s.channel_id WHERE g.guest_id = ? AND (s.expires_at IS NULL OR s.expires_at > datetime('now')) ORDER BY s.project_id, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -15,13 +15,13 @@
         }
       },
       {
-        "name": "channel_id",
+        "name": "channel",
         "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "share_links",
-            "name": "channel_id"
+            "table": "channels",
+            "name": "name"
           }
         }
       }
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "4e3171d05ce2bfb67f75d7ef754b4f7f88e537cb43d77b1795d41f4b85f37582"
+  "hash": "795492e82344f17aebd0edfe8065e90afe16ab1ae99de1e2ceb1fd0e41c30d23"
 }

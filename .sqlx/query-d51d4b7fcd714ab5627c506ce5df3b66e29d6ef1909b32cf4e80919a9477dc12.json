@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO guests (id, token_hash) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "d51d4b7fcd714ab5627c506ce5df3b66e29d6ef1909b32cf4e80919a9477dc12"
+}

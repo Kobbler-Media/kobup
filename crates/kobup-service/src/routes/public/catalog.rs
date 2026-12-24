@@ -7,9 +7,13 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::repositories::projects::icon_url;
+use crate::repositories::{guests, projects::icon_url};
+use crate::routes::Guest;
 
-#[derive(Deserialize)]
+/// Guests get Kobup's own updates alongside what was shared with them.
+const KOBUP_SLUG: &str = "kobup";
+
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogQuery {
     pub is_tv: Option<bool>,
@@ -61,8 +65,49 @@ struct LatestVersion {
 
 pub async fn catalog(
     State(state): State<AppState>,
+    guest: Option<Guest>,
     Query(params): Query<CatalogQuery>,
 ) -> impl IntoResponse {
+    let items = match guest {
+        Some(guest) => guest_items(&state, &guest, params).await,
+        None => items(&state, params, None).await,
+    };
+    match items {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "failed to fetch catalog");
+            (StatusCode::INTERNAL_SERVER_ERROR, "failed to fetch catalog").into_response()
+        }
+    }
+}
+
+async fn guest_items(
+    state: &AppState,
+    guest: &Guest,
+    params: CatalogQuery,
+) -> Result<Vec<CatalogItem>, sqlx::Error> {
+    let mut shared = Vec::new();
+    for app in guests::apps(&state.pool, &guest.id).await? {
+        let params = CatalogQuery {
+            channel: Some(app.channel),
+            ..params.clone()
+        };
+        shared.extend(items(state, params, Some(&app.project_id)).await?);
+    }
+    if !shared.iter().any(|item| item.slug == KOBUP_SLUG) {
+        let public = items(state, params, None).await?;
+        shared.extend(public.into_iter().filter(|item| item.slug == KOBUP_SLUG));
+    }
+    shared.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(shared)
+}
+
+/// Public projects, or just `project_id` whatever its visibility.
+async fn items(
+    state: &AppState,
+    params: CatalogQuery,
+    project_id: Option<&str>,
+) -> Result<Vec<CatalogItem>, sqlx::Error> {
     // Dynamic SQL: uses runtime sqlx::query_as() because the WHERE clauses
     // vary based on search/filter parameters. Cannot use compile-time query! macros.
     //
@@ -85,6 +130,14 @@ pub async fn catalog(
         bind_values.push(channel.clone());
         bind_values.push(channel.clone());
     }
+
+    let project_filter = match project_id {
+        Some(id) => {
+            bind_values.push(id.to_string());
+            "p.id = ?"
+        }
+        None => "p.visibility = 'public'",
+    };
 
     let mut sql = format!(
         "SELECT p.id, p.slug, p.name, p.description, p.package_name, \
@@ -115,7 +168,7 @@ pub async fn catalog(
                  ORDER BY is_universal DESC, id ASC LIMIT 1\
              )\
          ) a ON a.release_id = r.id \
-         WHERE p.visibility = 'public'"
+         WHERE {project_filter}"
     );
 
     if let Some(ref search) = params.search
@@ -155,47 +208,39 @@ pub async fn catalog(
         query = query.bind(val);
     }
 
-    match query.fetch_all(&state.pool).await {
-        Ok(rows) => {
-            let items: Vec<CatalogItem> = rows
-                .into_iter()
-                .map(|row| {
-                    let download_url = row.artifact_id.as_ref().map(|aid| {
-                        format!(
-                            "{}/api/v1/artifacts/{}/download",
-                            state.config.base_url, aid
-                        )
-                    });
-                    let icon_url = icon_url(
-                        &row.id,
-                        row.icon_path.as_deref(),
-                        row.icon_version.as_deref(),
-                    )
-                    .map(|path| format!("{}{path}", state.config.base_url));
-                    CatalogItem {
-                        id: row.id,
-                        slug: row.slug,
-                        name: row.name,
-                        description: row.description,
-                        package_name: row.package_name,
-                        latest_version: row.version_name.map(|vn| LatestVersion {
-                            version_name: vn,
-                            version_code: row.version_code.unwrap_or(0),
-                            channel: row.channel_name.unwrap_or_else(|| "stable".to_string()),
-                        }),
-                        artifact_id: row.artifact_id,
-                        download_url,
-                        sha256: row.artifact_sha256,
-                        size_bytes: row.artifact_size_bytes,
-                        icon_url,
-                    }
-                })
-                .collect();
-            Json(items).into_response()
-        }
-        Err(e) => {
-            tracing::error!(error = %e, "failed to fetch catalog");
-            (StatusCode::INTERNAL_SERVER_ERROR, "failed to fetch catalog").into_response()
-        }
-    }
+    let rows = query.fetch_all(&state.pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let download_url = row.artifact_id.as_ref().map(|aid| {
+                format!(
+                    "{}/api/v1/artifacts/{}/download",
+                    state.config.base_url, aid
+                )
+            });
+            let icon_url = icon_url(
+                &row.id,
+                row.icon_path.as_deref(),
+                row.icon_version.as_deref(),
+            )
+            .map(|path| format!("{}{path}", state.config.base_url));
+            CatalogItem {
+                id: row.id,
+                slug: row.slug,
+                name: row.name,
+                description: row.description,
+                package_name: row.package_name,
+                latest_version: row.version_name.map(|vn| LatestVersion {
+                    version_name: vn,
+                    version_code: row.version_code.unwrap_or(0),
+                    channel: row.channel_name.unwrap_or_else(|| "stable".to_string()),
+                }),
+                artifact_id: row.artifact_id,
+                download_url,
+                sha256: row.artifact_sha256,
+                size_bytes: row.artifact_size_bytes,
+                icon_url,
+            }
+        })
+        .collect())
 }

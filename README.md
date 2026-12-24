@@ -176,13 +176,13 @@ Tokens are SHA-256 hashed before storage. The admin session cookie is `kobup_ses
 
 **Approving devices** — a device or CLI that has been signed in to a server before shows a link (a QR code on TVs) to approve its PIN there, instead of asking you to type it.
 
-**Share links** — an admin can create links on a project page that let anyone see one channel's latest release and download it without an account. A link can expire and can be removed at any time. The token is stored hashed, so the link is shown once. The catalog and APK downloads are public endpoints, so removing a link closes its page but does not lock an APK somebody already has the address of.
+**Share links** — an admin can create links, on a project page or with the share button in the Android app, that give someone one app without an account. A link is either for a single version or for every update on a channel. Both open a download page; a link to every update can also be opened in Kobup ("Open in Kobup" on that page, or paste it during setup), which then lists just the apps shared with that person and keeps them up to date. A link can expire and can be removed at any time, which also ends the updates of everyone using it. The token is stored hashed, so the link is shown once. The catalog and APK downloads are public endpoints, so a link decides what a guest's Kobup shows but does not hide the other public projects from someone who queries the API, or lock an APK somebody already has the address of.
 
 **Project icons** come from the APK's launcher icon, adaptive icons included. An icon uploaded in the web UI takes precedence until it is reset.
 
 ## API overview
 
-**Public (no auth)** — `GET /health`, `GET /api/v1/catalog`, `GET /api/v1/projects/{slug}/latest`, `GET /api/v1/projects/{id}/icon`, `GET /api/v1/packages/{package}/latest`, `GET /api/v1/artifacts/{id}/download`, `GET /api/v1/artifacts/{id}/dm/{minApi}`, `GET /api/v1/share/{token}`, `POST /api/v1/admin/login/passkey/{start,finish}`, `POST /api/v1/devices/register`
+**Public (no auth)** — `GET /health`, `GET /api/v1/catalog`, `GET /api/v1/projects/{slug}/latest`, `GET /api/v1/projects/{id}/icon`, `GET /api/v1/packages/{package}/latest`, `GET /api/v1/artifacts/{id}/download`, `GET /api/v1/artifacts/{id}/dm/{minApi}`, `GET /api/v1/share/{token}`, `POST /api/v1/share/{token}/join`, `POST /api/v1/admin/login/passkey/{start,finish}`, `POST /api/v1/devices/register`
 
 **Admin (bearer token or session cookie)** — `POST /api/v1/admin/login`, `GET/POST /api/v1/admin/projects`, `POST /api/v1/admin/projects/{id}/upload`, `POST/DELETE /api/v1/admin/projects/{id}/icon`, `GET/POST /api/v1/admin/projects/{id}/share-links`, `DELETE /api/v1/admin/share-links/{id}`, `GET /api/v1/admin/passkeys`, `POST /api/v1/admin/releases/{id}/publish`, `POST /api/v1/admin/push-refresh`
 
