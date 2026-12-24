@@ -21,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kobup.app.data.ShareLinkRef
 import com.kobup.app.ui.components.QrCode
+import com.kobup.app.ui.components.ShareLinkDialog
 import com.kobup.app.ui.components.requestFocusSafely
 import com.kobup.app.ui.components.tvFocusable
 import com.kobup.app.data.local.PrefsManager
@@ -63,6 +66,7 @@ enum class SetupStep {
 fun SetupScreen(
     isTv: Boolean,
     onSetupComplete: () -> Unit,
+    onShareLink: (ShareLinkRef) -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { PrefsManager(context) }
@@ -74,6 +78,8 @@ fun SetupScreen(
     var lastServer by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
+
+    var showLinkDialog by remember { mutableStateOf(false) }
 
     val actionFocusRequester = remember { FocusRequester() }
 
@@ -100,7 +106,7 @@ fun SetupScreen(
                     pin = result.pin
                 }
                 if (result.apiUrl != null && result.token != null) {
-                    prefs.saveServerConfig(result.apiUrl, result.token)
+                    prefs.saveServerConfig(result.apiUrl, result.token, guest = false)
                     repo.resetApi()
                     step = SetupStep.REGISTERING_DEVICE
                     break
@@ -133,6 +139,10 @@ fun SetupScreen(
         }
     }
 
+    if (showLinkDialog) {
+        ShareLinkDialog(onLink = onShareLink, onDismiss = { showLinkDialog = false })
+    }
+
     Surface(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -151,6 +161,14 @@ fun SetupScreen(
 
                 SetupStep.SHOWING_PIN -> {
                     PinStep(isTv, pin, lastServer?.let { pinApprovalUrl(it, pin) }, actionFocusRequester)
+                    if (!isTv) {
+                        TextButton(
+                            onClick = { showLinkDialog = true },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        ) {
+                            Text("Someone sent me a link")
+                        }
+                    }
                 }
 
                 SetupStep.REGISTERING_DEVICE -> {

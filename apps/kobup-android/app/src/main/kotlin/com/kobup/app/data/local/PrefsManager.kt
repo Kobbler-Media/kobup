@@ -20,6 +20,7 @@ class PrefsManager(private val context: Context) {
         private val KEY_SERVER_URL = stringPreferencesKey("server_url")
         private val KEY_LAST_SERVER_URL = stringPreferencesKey("last_server_url")
         private val KEY_AUTH_TOKEN = stringPreferencesKey("auth_token")
+        private val KEY_GUEST = booleanPreferencesKey("guest")
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
         private val KEY_CHANNEL = stringPreferencesKey("channel")
         private val KEY_AUTO_UPDATE = booleanPreferencesKey("auto_update")
@@ -33,6 +34,8 @@ class PrefsManager(private val context: Context) {
     val serverUrl: Flow<String?> = context.dataStore.data.map { it[KEY_SERVER_URL] }
     val authToken: Flow<String?> = context.dataStore.data.map { it[KEY_AUTH_TOKEN] }
     val deviceId: Flow<String?> = context.dataStore.data.map { it[KEY_DEVICE_ID] }
+    /** Signed in by share links, so limited to the apps they are for. */
+    val isGuest: Flow<Boolean> = context.dataStore.data.map { it[KEY_GUEST] ?: false }
     val channel: Flow<String> = context.dataStore.data.map { it[KEY_CHANNEL] ?: DEFAULT_CHANNEL }
     val autoUpdate: Flow<Boolean> = context.dataStore.data.map { it[KEY_AUTO_UPDATE] ?: true }
 
@@ -40,10 +43,11 @@ class PrefsManager(private val context: Context) {
         !prefs[KEY_SERVER_URL].isNullOrBlank() && !prefs[KEY_AUTH_TOKEN].isNullOrBlank()
     }
 
-    suspend fun saveServerConfig(url: String, token: String) {
+    suspend fun saveServerConfig(url: String, token: String, guest: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_SERVER_URL] = url
             prefs[KEY_AUTH_TOKEN] = token
+            prefs[KEY_GUEST] = guest
         }
         sharedPrefs.edit()
             .putString("server_url", url)
@@ -77,7 +81,8 @@ class PrefsManager(private val context: Context) {
 
     suspend fun clear() {
         context.dataStore.edit { prefs ->
-            val server = prefs[KEY_SERVER_URL]
+            // A guest has no account to approve this device with.
+            val server = prefs[KEY_SERVER_URL].takeUnless { prefs[KEY_GUEST] == true }
             prefs.clear()
             if (server != null) prefs[KEY_LAST_SERVER_URL] = server
         }

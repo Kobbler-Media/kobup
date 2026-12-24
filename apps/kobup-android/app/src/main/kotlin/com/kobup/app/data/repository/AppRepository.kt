@@ -4,19 +4,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import com.kobup.app.data.JoinMode
+import com.kobup.app.data.ShareLinkRef
 import com.kobup.app.data.api.ApiFactory
 import com.kobup.app.data.api.KobupApi
 import com.kobup.app.data.local.PrefsManager
+import com.kobup.app.data.joinMode
 import com.kobup.app.data.model.CatalogItem
+import com.kobup.app.data.model.CreateShareLinkRequest
+import com.kobup.app.data.model.CreatedShareLink
 import com.kobup.app.data.model.DeviceRegisterRequest
 import com.kobup.app.data.model.InstallEventBody
 import com.kobup.app.data.model.LatestBySlugResponse
+import com.kobup.app.data.model.ShareLink
+import com.kobup.app.data.model.SharedApp
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
+import retrofit2.HttpException
+import android.util.Log
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -46,6 +56,50 @@ class AppRepository(private val context: Context) {
         val items = ensureApi().getCatalog(channel = prefs.getChannel())
         _catalog.value = items
         return items
+    }
+
+    suspend fun openShareLink(link: ShareLinkRef): SharedApp {
+        val app = ApiFactory.createApi(link.serverUrl, null).getSharedApp(link.token)
+        return app.copy(iconUrl = app.iconUrl?.let { app.serverUrl.trimEnd('/') + it })
+    }
+
+    suspend fun joinModeFor(app: SharedApp): JoinMode =
+        joinMode(prefs.getServerUrl(), prefs.isGuest.first(), app.serverUrl)
+
+    /** Follows a share link and returns its app, or null if this device's catalog lacks it. */
+    suspend fun join(app: SharedApp, shareToken: String, deviceName: String, isTv: Boolean): CatalogItem? {
+        val mode = joinModeFor(app)
+        check(mode != JoinMode.OTHER_SERVER) { "Already connected to another server" }
+        if (mode != JoinMode.ALREADY_PAIRED) {
+            val guestToken = if (mode == JoinMode.ADD_TO_GUEST) prefs.getAuthToken() else null
+            val joined = ApiFactory.createApi(app.serverUrl, guestToken).joinShare(shareToken)
+            prefs.saveServerConfig(app.serverUrl, joined.token, guest = true)
+            resetApi()
+        }
+        if (mode == JoinMode.NEW_GUEST) {
+            registerDevice(deviceName, isTv)
+            try {
+                syncPushToken()
+            } catch (e: Exception) {
+                Log.w("Kobup", "Push token registration failed", e)
+            }
+        }
+        return refreshCatalog().find { it.packageName == app.packageName }
+    }
+
+    /** Null when this device may not share: it is a guest, or was paired by someone who isn't an admin. */
+    suspend fun getShareLinks(projectId: String): List<ShareLink>? = try {
+        ensureApi().getShareLinks(projectId)
+    } catch (e: HttpException) {
+        if (e.code() == 401 || e.code() == 403) null else throw e
+    }
+
+    suspend fun createShareLink(projectId: String, request: CreateShareLinkRequest): CreatedShareLink =
+        ensureApi().createShareLink(projectId, request)
+
+    suspend fun deleteShareLink(id: String) {
+        val response = ensureApi().deleteShareLink(id)
+        if (!response.isSuccessful) throw HttpException(response)
     }
 
     suspend fun registerDevice(deviceName: String, isTv: Boolean): String {

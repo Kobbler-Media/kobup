@@ -16,12 +16,11 @@ object ApiFactory {
         encodeDefaults = true
     }
 
-    fun createApi(baseUrl: String, token: String): KobupApi {
+    fun createApi(baseUrl: String, token: String?): KobupApi {
         val authInterceptor = Interceptor { chain ->
             val request = chain.request().newBuilder()
-                .addHeader("Authorization", "Bearer $token")
-                .build()
-            chain.proceed(request)
+            if (token != null) request.addHeader("Authorization", "Bearer $token")
+            chain.proceed(request.build())
         }
 
         val logging = HttpLoggingInterceptor().apply {

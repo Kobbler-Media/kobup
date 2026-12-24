@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,6 +86,7 @@ fun visibleInstallState(state: InstallState, attemptedVersionCode: Long?, latest
 fun AppDetailScreen(
     initialItem: CatalogItem,
     onBack: () -> Unit,
+    onShare: (CatalogItem) -> Unit,
 ) {
     val context = LocalContext.current
     val isTv = remember {
@@ -157,6 +159,15 @@ fun AppDetailScreen(
         artifactLoading = false
     }
 
+    var canShare by remember { mutableStateOf(false) }
+    LaunchedEffect(item.id) {
+        canShare = try {
+            repo.getShareLinks(item.id) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     val actionFocusRequester = remember { FocusRequester() }
     val hasActionButton = when (installState) {
         InstallState.IDLE -> !artifactLoading && artifactInfo != null
@@ -212,6 +223,16 @@ fun AppDetailScreen(
                         modifier = if (isTv) Modifier.tvFocusable(shape = CircleShape) else Modifier,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (canShare) {
+                        IconButton(
+                            onClick = { onShare(item) },
+                            modifier = if (isTv) Modifier.tvFocusable(shape = CircleShape) else Modifier,
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = "Share")
+                        }
                     }
                 },
             )

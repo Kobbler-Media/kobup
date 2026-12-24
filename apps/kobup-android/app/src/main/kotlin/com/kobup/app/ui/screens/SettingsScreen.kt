@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -46,7 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kobup.app.BuildConfig
+import com.kobup.app.data.ShareLinkRef
 import com.kobup.app.data.local.PrefsManager
+import com.kobup.app.ui.components.ShareLinkDialog
 import com.kobup.app.service.AutoUpdateWorker
 import com.kobup.app.ui.components.requestFocusSafely
 import com.kobup.app.ui.components.tvFocusable
@@ -57,6 +60,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onBack: () -> Unit,
     onLogout: () -> Unit,
+    onShareLink: (ShareLinkRef) -> Unit,
 ) {
     val context = LocalContext.current
     val isTv = remember {
@@ -70,6 +74,9 @@ fun SettingsScreen(
     val channel by prefs.channel.collectAsState(initial = PrefsManager.DEFAULT_CHANNEL)
     val autoUpdate by prefs.autoUpdate.collectAsState(initial = true)
 
+    val isGuest by prefs.isGuest.collectAsState(initial = false)
+
+    var showLinkDialog by remember { mutableStateOf(false) }
     var showChannelDialog by remember { mutableStateOf(false) }
     var channelInput by remember { mutableStateOf("") }
 
@@ -117,13 +124,18 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
 
+            // A guest's links decide which channel each app follows.
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(channelCardFocusRequester)
                     .clickable {
-                        channelInput = channel
-                        showChannelDialog = true
+                        if (isGuest) {
+                            showLinkDialog = true
+                        } else {
+                            channelInput = channel
+                            showChannelDialog = true
+                        }
                     }
                     .then(if (isTv) Modifier.tvFocusable() else Modifier),
             ) {
@@ -135,14 +147,22 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Release channel",
+                            text = if (isGuest) "Shared with you" else "Release channel",
                             style = if (isTv) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(8.dp))
-                        SettingsRow("Updates from", channel)
+                        if (isGuest) {
+                            Text("Add another app from a link", style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            SettingsRow("Updates from", channel)
+                        }
                     }
-                    Icon(Icons.Default.Edit, contentDescription = "Change channel")
+                    if (isGuest) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                    } else {
+                        Icon(Icons.Default.Edit, contentDescription = "Change channel")
+                    }
                 }
             }
 
@@ -219,6 +239,10 @@ fun SettingsScreen(
                 Text("Reset & Reconfigure")
             }
         }
+    }
+
+    if (showLinkDialog) {
+        ShareLinkDialog(onLink = onShareLink, onDismiss = { showLinkDialog = false })
     }
 
     if (showChannelDialog) {

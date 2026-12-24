@@ -21,13 +21,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.kobup.app.data.ShareLinkRef
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.repository.AppRepository
 import com.kobup.app.ui.screens.AppDetailScreen
 import com.kobup.app.ui.screens.CatalogScreen
+import com.kobup.app.ui.screens.JoinScreen
 import com.kobup.app.ui.screens.SettingsScreen
 import com.kobup.app.ui.screens.SetupScreen
+import com.kobup.app.ui.screens.ShareScreen
 import com.kobup.app.ui.theme.KobupTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
@@ -45,14 +48,17 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             KobupTheme {
-                KobupNavHost(openPackage = intent.getStringExtra(EXTRA_OPEN_PACKAGE))
+                KobupNavHost(
+                    openPackage = intent.getStringExtra(EXTRA_OPEN_PACKAGE),
+                    shareLink = intent.dataString?.let(ShareLinkRef::parse),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun KobupNavHost(openPackage: String?) {
+private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
     val context = LocalContext.current
     val prefs = remember { PrefsManager(context) }
     val isSetupDone by prefs.isSetupDone.collectAsState(initial = null)
@@ -66,7 +72,9 @@ private fun KobupNavHost(openPackage: String?) {
     // Wait for initial prefs load
     val setupDone = isSetupDone ?: return
 
-    val startDest = if (setupDone) "catalog" else "setup"
+    // Fixed for the session: a new start destination resets the back stack, which would cut off
+    // whichever screen is still registering the device it just signed in.
+    val startDest = rememberSaveable { if (setupDone) "catalog" else "setup" }
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -79,6 +87,17 @@ private fun KobupNavHost(openPackage: String?) {
 
     fun openDetail(item: CatalogItem) {
         navController.navigate("detail/${android.net.Uri.encode(json.encodeToString(item))}")
+    }
+
+    fun openShareLink(link: ShareLinkRef) {
+        navController.navigate("join/${android.net.Uri.encode(link.toString())}")
+    }
+
+    var shareLinkHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(shareLink) {
+        if (shareLink == null || shareLinkHandled) return@LaunchedEffect
+        shareLinkHandled = true
+        openShareLink(shareLink)
     }
 
     var openPackageHandled by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +117,7 @@ private fun KobupNavHost(openPackage: String?) {
                         popUpTo("setup") { inclusive = true }
                     }
                 },
+                onShareLink = ::openShareLink,
             )
         }
 
@@ -118,12 +138,36 @@ private fun KobupNavHost(openPackage: String?) {
             AppDetailScreen(
                 initialItem = item,
                 onBack = { navController.popBackStack() },
+                onShare = { navController.navigate("share/${android.net.Uri.encode(json.encodeToString(it))}") },
+            )
+        }
+
+        composable("share/{itemJson}") { backStackEntry ->
+            val itemJson = backStackEntry.arguments?.getString("itemJson") ?: return@composable
+            ShareScreen(
+                item = json.decodeFromString<CatalogItem>(itemJson),
+                isTv = isTv,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable("join/{link}") { backStackEntry ->
+            val link = backStackEntry.arguments?.getString("link")?.let(ShareLinkRef::parse) ?: return@composable
+            JoinScreen(
+                link = link,
+                isTv = isTv,
+                onJoined = { item ->
+                    navController.navigate("catalog") { popUpTo(0) { inclusive = true } }
+                    openDetail(item)
+                },
+                onCancel = { navController.popBackStack() },
             )
         }
 
         composable("settings") {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
+                onShareLink = ::openShareLink,
                 onLogout = {
                     navController.navigate("setup") {
                         popUpTo(0) { inclusive = true }

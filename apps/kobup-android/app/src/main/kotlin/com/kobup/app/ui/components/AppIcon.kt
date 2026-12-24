@@ -21,15 +21,18 @@ import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
 import com.kobup.app.data.model.CatalogItem
 
+@Composable
+fun AppIcon(item: CatalogItem, size: Dp) = AppIcon(item.name, item.packageName, item.iconUrl, size)
+
 /** The server's icon, else the installed app's own, else the app's initial. */
 @Composable
-fun AppIcon(item: CatalogItem, size: Dp) {
+fun AppIcon(name: String, packageName: String, iconUrl: String?, size: Dp) {
     val context = LocalContext.current
-    val installedIcon = remember(item.packageName) {
-        runCatching { context.packageManager.getApplicationIcon(item.packageName) }.getOrNull()
+    val installedIcon = remember(packageName) {
+        runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
     }
-    var urlFailed by remember(item.iconUrl) { mutableStateOf(false) }
-    val model = item.iconUrl.takeUnless { urlFailed } ?: installedIcon
+    var urlFailed by remember(iconUrl) { mutableStateOf(false) }
+    val model = iconUrl.takeUnless { urlFailed } ?: installedIcon
     val modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.24f))
 
     if (model != null) {
@@ -45,7 +48,7 @@ fun AppIcon(item: CatalogItem, size: Dp) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = item.name.take(1).uppercase(),
+                text = name.take(1).uppercase(),
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 fontSize = with(LocalDensity.current) { (size * 0.42f).toSp() },
                 fontWeight = FontWeight.Bold,

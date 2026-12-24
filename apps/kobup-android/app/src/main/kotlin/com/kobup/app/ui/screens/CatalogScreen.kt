@@ -60,6 +60,7 @@ import com.kobup.app.data.availableUpdates
 import com.kobup.app.data.hasUpdate
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.model.LatestBySlugResponse
+import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.repository.AppRepository
 import com.kobup.app.ui.components.AppIcon
 import com.kobup.app.ui.components.rememberInstalledPackagesVersion
@@ -78,6 +79,7 @@ fun CatalogScreen(
 ) {
     val context = LocalContext.current
     val repo = remember { AppRepository(context) }
+    val isGuest by remember { PrefsManager(context).isGuest }.collectAsState(initial = false)
     val scope = rememberCoroutineScope()
 
     val catalog by AppRepository.catalog.collectAsState()
@@ -196,6 +198,15 @@ fun CatalogScreen(
                         )
                     }
                 }
+            }
+
+            if (isGuest && !isLoading && error == null && catalog.none { it.packageName != context.packageName }) {
+                Text(
+                    "Nothing is shared with you any more. Links can expire or be removed, so ask for a new one.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
             }
 
             Box(modifier = Modifier.weight(1f)) {

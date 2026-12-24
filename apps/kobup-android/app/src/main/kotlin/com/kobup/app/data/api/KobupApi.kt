@@ -1,12 +1,19 @@
 package com.kobup.app.data.api
 
 import com.kobup.app.data.model.CatalogItem
+import com.kobup.app.data.model.CreateShareLinkRequest
+import com.kobup.app.data.model.CreatedShareLink
 import com.kobup.app.data.model.DeviceRegisterRequest
 import com.kobup.app.data.model.DeviceRegisterResponse
 import com.kobup.app.data.model.InstallEventBody
+import com.kobup.app.data.model.JoinResponse
 import com.kobup.app.data.model.LatestBySlugResponse
+import com.kobup.app.data.model.ShareLink
+import com.kobup.app.data.model.SharedApp
 import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -52,6 +59,24 @@ interface KobupApi {
         @Path("artifactId") artifactId: String,
         @Path("minApi") minApi: Int,
     ): ResponseBody
+
+    @GET("api/v1/share/{token}")
+    suspend fun getSharedApp(@Path("token") token: String): SharedApp
+
+    @POST("api/v1/share/{token}/join")
+    suspend fun joinShare(@Path("token") token: String): JoinResponse
+
+    @GET("api/v1/admin/projects/{projectId}/share-links")
+    suspend fun getShareLinks(@Path("projectId") projectId: String): List<ShareLink>
+
+    @POST("api/v1/admin/projects/{projectId}/share-links")
+    suspend fun createShareLink(
+        @Path("projectId") projectId: String,
+        @Body request: CreateShareLinkRequest,
+    ): CreatedShareLink
+
+    @DELETE("api/v1/admin/share-links/{id}")
+    suspend fun deleteShareLink(@Path("id") id: String): Response<Unit>
 
     @POST("api/v1/devices/{deviceId}/install-event")
     suspend fun reportInstallEvent(
