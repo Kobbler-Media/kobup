@@ -53,6 +53,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -62,6 +63,7 @@ import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.repository.AppRepository
+import com.kobup.app.data.repository.SignedOutException
 import com.kobup.app.ui.components.AppIcon
 import com.kobup.app.ui.components.rememberInstalledPackagesVersion
 import com.kobup.app.ui.components.requestFocusSafely
@@ -76,6 +78,7 @@ fun CatalogScreen(
     isTv: Boolean,
     onAppClick: (CatalogItem) -> Unit,
     onSettingsClick: () -> Unit,
+    onSignedOut: () -> Unit,
 ) {
     val context = LocalContext.current
     val repo = remember { AppRepository(context) }
@@ -90,6 +93,7 @@ fun CatalogScreen(
     var isLoading by remember { mutableStateOf(catalog.isEmpty()) }
     var isRefreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var signedOut by remember { mutableStateOf(false) }
     var selfUpdate by remember { mutableStateOf<LatestBySlugResponse?>(null) }
 
     fun refresh(showRefreshIndicator: Boolean = false) {
@@ -104,6 +108,14 @@ fun CatalogScreen(
                 repo.refreshCatalog()
                 selfUpdate = repo.checkSelfUpdate()
                 error = null
+                signedOut = false
+            } catch (_: SignedOutException) {
+                signedOut = true
+                error = if (isGuest) {
+                    "Your access was removed. Ask whoever shared their app with you for a new link."
+                } else {
+                    "This device was signed out. Pair it again to keep getting updates."
+                }
             } catch (e: Exception) {
                 if (surfaceErrors) error = e.message ?: "Failed to load catalog"
             } finally {
@@ -221,17 +233,28 @@ fun CatalogScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = error ?: "",
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 32.dp),
                                 color = MaterialTheme.colorScheme.error,
                                 style = if (isTv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
                             )
                             Spacer(Modifier.height(16.dp))
                             androidx.compose.material3.Button(
-                                onClick = { refresh() },
+                                onClick = {
+                                    if (signedOut) {
+                                        scope.launch {
+                                            PrefsManager(context).clear()
+                                            onSignedOut()
+                                        }
+                                    } else {
+                                        refresh()
+                                    }
+                                },
                                 modifier = Modifier
                                     .focusRequester(initialFocusRequester)
                                     .then(if (isTv) Modifier.tvFocusable() else Modifier),
                             ) {
-                                Text("Retry")
+                                Text(if (signedOut) "Set up again" else "Retry")
                             }
                         }
                     }

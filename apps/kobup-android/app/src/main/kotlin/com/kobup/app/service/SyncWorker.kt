@@ -8,6 +8,7 @@ import com.kobup.app.data.autoUpdatable
 import com.kobup.app.data.availableUpdates
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.repository.AppRepository
+import com.kobup.app.data.repository.SignedOutException
 
 class SyncWorker(
     context: Context,
@@ -38,6 +39,9 @@ class SyncWorker(
                 Log.w("Kobup", "Push token sync failed", e)
             }
             Log.i("Kobup", "Sync completed successfully")
+            Result.success()
+        } catch (_: SignedOutException) {
+            Log.w("Kobup", "Sync skipped — signed out")
             Result.success()
         } catch (e: Exception) {
             Log.e("Kobup", "Sync failed", e)

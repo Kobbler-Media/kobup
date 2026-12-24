@@ -114,8 +114,7 @@ fun SetupScreen(
             }
 
             // Register device
-            val deviceName = Build.MODEL
-            repo.registerDevice(deviceName, isTv)
+            repo.registerDevice()
             try {
                 repo.syncPushToken()
             } catch (e: Exception) {

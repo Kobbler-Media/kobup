@@ -128,6 +128,11 @@ private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
                 onSettingsClick = {
                     navController.navigate("settings")
                 },
+                onSignedOut = {
+                    navController.navigate("setup") {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
             )
         }
 

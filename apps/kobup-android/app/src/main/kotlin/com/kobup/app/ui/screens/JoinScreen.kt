@@ -2,7 +2,6 @@ package com.kobup.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,7 +78,7 @@ fun JoinScreen(
             joining = true
             error = null
             try {
-                val item = repo.join(shared, link.token, Build.MODEL, isTv)
+                val item = repo.join(shared, link.token)
                 if (item != null) onJoined(item) else error = "${shared.name} isn't in this device's catalog."
             } catch (e: Exception) {
                 error = shareLinkError(e)

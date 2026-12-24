@@ -30,6 +30,9 @@ import android.util.Log
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/** The server no longer accepts this device's sign-in. */
+class SignedOutException : Exception("This device was signed out")
+
 class AppRepository(private val context: Context) {
 
     private val prefs = PrefsManager(context)
@@ -53,7 +56,13 @@ class AppRepository(private val context: Context) {
     }
 
     suspend fun refreshCatalog(): List<CatalogItem> {
-        val items = ensureApi().getCatalog(channel = prefs.getChannel())
+        val items = try {
+            ensureApi().getCatalog(channel = prefs.getChannel())
+        } catch (e: HttpException) {
+            if (e.code() != 401) throw e
+            _catalog.value = emptyList()
+            throw SignedOutException()
+        }
         _catalog.value = items
         return items
     }
@@ -67,21 +76,22 @@ class AppRepository(private val context: Context) {
         joinMode(prefs.getServerUrl(), prefs.isGuest.first(), app.serverUrl)
 
     /** Follows a share link and returns its app, or null if this device's catalog lacks it. */
-    suspend fun join(app: SharedApp, shareToken: String, deviceName: String, isTv: Boolean): CatalogItem? {
+    suspend fun join(app: SharedApp, shareToken: String): CatalogItem? {
         val mode = joinModeFor(app)
         check(mode != JoinMode.OTHER_SERVER) { "Already connected to another server" }
         if (mode != JoinMode.ALREADY_PAIRED) {
             val guestToken = if (mode == JoinMode.ADD_TO_GUEST) prefs.getAuthToken() else null
             val joined = ApiFactory.createApi(app.serverUrl, guestToken).joinShare(shareToken)
-            prefs.saveServerConfig(app.serverUrl, joined.token, guest = true)
-            resetApi()
-        }
-        if (mode == JoinMode.NEW_GUEST) {
-            registerDevice(deviceName, isTv)
-            try {
-                syncPushToken()
-            } catch (e: Exception) {
-                Log.w("Kobup", "Push token registration failed", e)
+            // A guest that was removed in the meantime comes back as a new one.
+            if (joined.token != guestToken) {
+                prefs.saveServerConfig(app.serverUrl, joined.token, guest = true)
+                resetApi()
+                registerDevice()
+                try {
+                    syncPushToken()
+                } catch (e: Exception) {
+                    Log.w("Kobup", "Push token registration failed", e)
+                }
             }
         }
         return refreshCatalog().find { it.packageName == app.packageName }
@@ -102,12 +112,12 @@ class AppRepository(private val context: Context) {
         if (!response.isSuccessful) throw HttpException(response)
     }
 
-    suspend fun registerDevice(deviceName: String, isTv: Boolean): String {
+    suspend fun registerDevice(): String {
         val request = DeviceRegisterRequest(
-            deviceName = deviceName,
+            deviceName = Build.MODEL,
             sdkInt = Build.VERSION.SDK_INT,
             abis = Build.SUPPORTED_ABIS.toList(),
-            isTv = isTv,
+            isTv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
             kobupVersion = getAppVersion(),
         )
         val response = ensureApi().registerDevice(request)
@@ -136,7 +146,13 @@ class AppRepository(private val context: Context) {
 
     suspend fun heartbeat() {
         val deviceId = prefs.getDeviceId() ?: return
-        ensureApi().heartbeat(deviceId, emptyMap())
+        try {
+            ensureApi().heartbeat(deviceId, emptyMap())
+        } catch (e: HttpException) {
+            // Taken off the server's list without being signed out.
+            if (e.code() != 404) throw e
+            registerDevice()
+        }
     }
 
     suspend fun getLatestBySlug(slug: String): LatestBySlugResponse {

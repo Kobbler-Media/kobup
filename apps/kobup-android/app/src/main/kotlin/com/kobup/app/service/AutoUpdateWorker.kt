@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.kobup.app.data.autoUpdatable
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.repository.AppRepository
+import com.kobup.app.data.repository.SignedOutException
 
 class AutoUpdateWorker(
     context: Context,
@@ -51,6 +52,8 @@ class AutoUpdateWorker(
         val self = applicationContext.packageName
         val updates = try {
             autoUpdatable(repo.refreshCatalog(), self, repo::getInstalledVersion, repo::getInstallerPackage)
+        } catch (_: SignedOutException) {
+            return Result.success()
         } catch (e: Exception) {
             Log.w("Kobup", "Auto-update catalog refresh failed", e)
             return Result.retry()
