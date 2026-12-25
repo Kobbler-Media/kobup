@@ -53,6 +53,32 @@ export interface Release {
   artifacts: Artifact[];
 }
 
+export interface GithubSource {
+  owner: string;
+  repo: string;
+  releaseAssetPattern: string | null;
+}
+
+export interface GithubStatus {
+  source: GithubSource | null;
+  checking: boolean;
+  /** Why the last check failed. */
+  error: string | null;
+  versions: Version[];
+}
+
+export interface Version {
+  id: string;
+  versionName: string;
+  /** Unknown until the APK has been on this server. */
+  versionCode: number | null;
+  publishedAt: string | null;
+  releaseNotes: string | null;
+  prerelease: boolean;
+  /** Whether this server has the APK, rather than only GitHub. */
+  stored: boolean;
+}
+
 export interface Artifact {
   id: string;
   releaseId: string;

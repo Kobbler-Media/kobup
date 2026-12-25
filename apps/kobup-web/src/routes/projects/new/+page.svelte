@@ -1,12 +1,15 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { createProject } from '#lib/api/client.js';
+  import { createProject, linkGithub } from '#lib/api/client.js';
+  import { parseRepo } from '#lib/github.js';
 
   let slug = $state('');
   let name = $state('');
   let packageName = $state('');
   let description = $state('');
+  let repository = $state('');
   let maxReleases = $state<number | null>(null);
+  let created = $state<string | null>(null);
   let error = $state('');
   let submitting = $state(false);
 
@@ -21,6 +24,11 @@
       }
       parsedMax = maxReleases;
     }
+    const repo = repository.trim() ? parseRepo(repository) : null;
+    if (repository.trim() && !repo) {
+      error = 'Enter the repository as owner/name or its GitHub URL';
+      return;
+    }
     submitting = true;
     try {
       const project = await createProject({
@@ -30,6 +38,8 @@
         description: description || undefined,
         maxReleasesPerChannel: parsedMax
       });
+      created = project.id;
+      if (repo) await linkGithub(project.id, { ...repo, releaseAssetPattern: null });
       goto(`/projects/${project.id}`);
     } catch (err) {
       error = err instanceof Error ? err.message : 'Failed to create project';
@@ -44,7 +54,13 @@
 </div>
 
 {#if error}
-  <p class="error">{error}</p>
+  <p class="error">
+    {error}
+    {#if created}
+      The project was created. <a href="/projects/{created}">Open it</a> or fix the repository and try
+      again.
+    {/if}
+  </p>
 {/if}
 
 <form onsubmit={handleSubmit} class="new-project-form card">
@@ -77,6 +93,20 @@
       <textarea id="description" bind:value={description} placeholder="Optional project description"
       ></textarea>
     </label>
+  </div>
+  <div class="form-group">
+    <label for="repository">
+      GitHub repository
+      <input
+        id="repository"
+        type="text"
+        bind:value={repository}
+        placeholder="Optional: owner/name"
+      />
+    </label>
+    <p class="hint">
+      Publishes the repository's releases, and lets devices go back to any of them.
+    </p>
   </div>
   <div class="form-group">
     <label for="maxReleases">

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import ReleaseNotes from '#lib/components/ReleaseNotes.svelte';
   import { formatDate, formatSize } from '#lib/format.js';
   import { qrDataUrl } from '#lib/qr.js';
 
@@ -88,7 +89,7 @@
       {#if notes}
         <section class="notes">
           <h2>What's new</h2>
-          <p>{notes}</p>
+          <ReleaseNotes {notes} />
         </section>
       {/if}
 
@@ -218,13 +219,6 @@
   .notes h2 {
     font-size: 13px;
     margin: 0 0 6px;
-  }
-
-  .notes p {
-    font-size: 13px;
-    color: var(--muted);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   .qr {

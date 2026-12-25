@@ -13,10 +13,13 @@
     deleteRelease,
     pushRefresh,
     uploadProjectIcon,
-    resetProjectIcon
+    resetProjectIcon,
+    artifactUrl
   } from '#lib/api/client.js';
   import { goto } from '$app/navigation';
   import AppIcon from '#lib/components/AppIcon.svelte';
+  import GithubSource from '#lib/components/GithubSource.svelte';
+  import ReleaseNotes from '#lib/components/ReleaseNotes.svelte';
   import ShareLinks from '#lib/components/ShareLinks.svelte';
   import { formatDate, formatSize } from '#lib/format.js';
   import type { ProjectDetail, Release } from '#lib/types.js';
@@ -73,6 +76,14 @@
       error = err instanceof Error ? err.message : 'Failed to load project';
     } finally {
       loading = false;
+    }
+  }
+
+  async function reloadReleases() {
+    try {
+      [project, releases] = await Promise.all([getProject(projectId), listReleases(projectId)]);
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Failed to load releases';
     }
   }
 
@@ -363,6 +374,8 @@
     <ShareLinks {project} {releases} />
   {/if}
 
+  <GithubSource projectId={project.id} onchange={reloadReleases} />
+
   <!-- Releases -->
   <section>
     <h2>Releases</h2>
@@ -385,15 +398,29 @@
           <tbody>
             {#each releases as release (release.id)}
               <tr>
-                <td><strong>{release.versionName}</strong></td>
+                <td>
+                  <strong>{release.versionName}</strong>
+                  {#if release.releaseNotes}
+                    <details class="release-notes">
+                      <summary class="text-sm">Changelog</summary>
+                      <ReleaseNotes notes={release.releaseNotes} />
+                    </details>
+                  {/if}
+                </td>
                 <td>{release.versionCode}</td>
                 <td>{channelName(release.channelId)}</td>
                 <td class="text-sm">
                   {#each release.artifacts as artifact (artifact.id)}
-                    <div title={artifact.fileName}>
-                      {artifact.isUniversal
-                        ? 'universal'
-                        : artifact.supportedAbis.join(', ') || 'no native code'}
+                    <div>
+                      <a
+                        href={artifactUrl(artifact.id)}
+                        title="Download {artifact.fileName}"
+                        download
+                      >
+                        {artifact.isUniversal
+                          ? 'universal'
+                          : artifact.supportedAbis.join(', ') || 'no native code'}
+                      </a>
                       <span class="text-muted">· {formatSize(artifact.sizeBytes)}</span>
                     </div>
                   {/each}
@@ -572,6 +599,15 @@
     display: flex;
     gap: 8px;
     max-width: 320px;
+  }
+
+  .release-notes {
+    max-width: 420px;
+  }
+
+  .release-notes summary {
+    color: var(--muted);
+    cursor: pointer;
   }
 
   /* Forms */

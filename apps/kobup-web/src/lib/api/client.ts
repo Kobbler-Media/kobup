@@ -9,6 +9,8 @@ import type {
   Release,
   Artifact,
   Device,
+  GithubSource,
+  GithubStatus,
   ApiToken,
   User,
   Role,
@@ -253,6 +255,38 @@ export async function publishRelease(releaseId: string): Promise<void> {
 
 export async function deleteRelease(releaseId: string): Promise<void> {
   return request(`/api/v1/admin/releases/${releaseId}`, { method: 'DELETE' });
+}
+
+// GitHub
+function githubPath(projectId: string): string {
+  return `/api/v1/admin/projects/${projectId}/ingest/github`;
+}
+
+export async function getGithubStatus(projectId: string): Promise<GithubStatus> {
+  return request(githubPath(projectId));
+}
+
+export async function linkGithub(projectId: string, source: GithubSource): Promise<void> {
+  return request(githubPath(projectId), { method: 'POST', body: JSON.stringify(source) });
+}
+
+export async function unlinkGithub(projectId: string): Promise<void> {
+  return request(githubPath(projectId), { method: 'DELETE' });
+}
+
+export async function syncGithub(projectId: string): Promise<void> {
+  return request(`${githubPath(projectId)}/sync`, { method: 'POST' });
+}
+
+export async function fetchGithubVersion(
+  projectId: string,
+  versionId: string
+): Promise<{ status: 'ready' | 'fetching' }> {
+  return request(`${githubPath(projectId)}/versions/${versionId}/fetch`, { method: 'POST' });
+}
+
+export function artifactUrl(artifactId: string): string {
+  return assetUrl(`/api/v1/artifacts/${artifactId}/download`);
 }
 
 // Devices
