@@ -16,7 +16,7 @@
   let { children } = $props();
 
   // Routes that render standalone, without the admin auth shell or login gate.
-  const PUBLIC_PATHS = ['/get', '/share'];
+  const PUBLIC_PATHS = ['/get', '/share', '/invite'];
   function pathIsPublic(path: string): boolean {
     return PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + '/'));
   }

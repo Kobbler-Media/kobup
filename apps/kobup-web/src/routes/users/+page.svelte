@@ -1,9 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { listUsers, createUser, deleteUser, resetUserPassword, me } from '#lib/api/client.js';
-  import type { User, MeResponse, Role } from '#lib/types.js';
+  import {
+    listUsers,
+    listProjects,
+    createUser,
+    deleteUser,
+    resetUserPassword,
+    me
+  } from '#lib/api/client.js';
+  import Invites from '#lib/components/Invites.svelte';
+  import UserApps from '#lib/components/UserApps.svelte';
+  import type { User, MeResponse, Project, Role } from '#lib/types.js';
 
   let users = $state<User[]>([]);
+  let projects = $state<Project[]>([]);
   let loading = $state(true);
   let error = $state('');
   let currentUser = $state<MeResponse | null>(null);
@@ -17,8 +27,9 @@
 
   onMount(async () => {
     try {
-      const [u, m] = await Promise.all([listUsers(), me()]);
+      const [u, m, p] = await Promise.all([listUsers(), me(), listProjects()]);
       users = u;
+      projects = p;
       currentUser = m;
     } catch (err) {
       error = err instanceof Error ? err.message : 'Failed to load users';
@@ -26,6 +37,14 @@
       loading = false;
     }
   });
+
+  async function reloadUsers() {
+    try {
+      users = await listUsers();
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Failed to load users';
+    }
+  }
 
   async function handleCreate(e: Event) {
     e.preventDefault();
@@ -145,6 +164,7 @@
       <tr>
         <th>Email</th>
         <th>Role</th>
+        <th>Apps</th>
         <th>Created</th>
         <th>Actions</th>
       </tr>
@@ -156,6 +176,7 @@
           <td>
             <span class="badge">{user.role}</span>
           </td>
+          <td><UserApps {user} {projects} onsaved={reloadUsers} /></td>
           <td class="text-muted">{new Date(user.createdAt).toLocaleDateString()}</td>
           <td>
             {#if currentUser && currentUser.userId !== user.id}
@@ -173,6 +194,10 @@
       {/each}
     </tbody>
   </table>
+{/if}
+
+{#if !loading}
+  <Invites {projects} />
 {/if}
 
 <style>

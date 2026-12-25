@@ -122,7 +122,26 @@ export interface User {
   id: string;
   email: string;
   role: Role;
+  /** The only projects they see. Null for all of them. */
+  projectIds: string[] | null;
   createdAt: string;
+}
+
+export interface Invite {
+  id: string;
+  name: string;
+  /** The names of the apps it gives access to. */
+  apps: string;
+  expiresAt: string;
+  usedAt: string | null;
+  usedBy: string | null;
+  createdAt: string;
+}
+
+export interface InvitedApp {
+  name: string;
+  description: string;
+  iconUrl: string | null;
 }
 
 export interface LatestRelease {

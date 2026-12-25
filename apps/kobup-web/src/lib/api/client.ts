@@ -11,6 +11,8 @@ import type {
   Device,
   GithubSource,
   GithubStatus,
+  Invite,
+  InvitedApp,
   ApiToken,
   User,
   Role,
@@ -331,6 +333,46 @@ export async function createUser(email: string, password: string, role: Role): P
 
 export async function deleteUser(id: string): Promise<void> {
   return request(`/api/v1/admin/users/${id}`, { method: 'DELETE' });
+}
+
+export async function setUserProjects(id: string, projectIds: string[] | null): Promise<void> {
+  return request(`/api/v1/admin/users/${id}/projects`, {
+    method: 'PUT',
+    body: JSON.stringify({ projectIds })
+  });
+}
+
+// Invites
+export async function listInvites(): Promise<Invite[]> {
+  return request('/api/v1/admin/invites');
+}
+
+export async function createInvite(invite: {
+  name: string;
+  projectIds: string[];
+  expiresInDays: number;
+}): Promise<{ id: string; token: string }> {
+  return request('/api/v1/admin/invites', { method: 'POST', body: JSON.stringify(invite) });
+}
+
+export async function deleteInvite(id: string): Promise<void> {
+  return request(`/api/v1/admin/invites/${id}`, { method: 'DELETE' });
+}
+
+// Public: the token is the only credential
+export async function getInvite(token: string): Promise<{ apps: InvitedApp[] }> {
+  return request(`/api/v1/invite/${encodeURIComponent(token)}`);
+}
+
+export async function acceptInvite(
+  token: string,
+  email: string,
+  password: string
+): Promise<LoginResponse> {
+  return request(`/api/v1/invite/${encodeURIComponent(token)}`, {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  });
 }
 
 // PIN login
