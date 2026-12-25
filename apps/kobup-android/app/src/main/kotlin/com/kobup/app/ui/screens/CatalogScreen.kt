@@ -58,8 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kobup.app.data.availableUpdates
-import com.kobup.app.data.hasUpdate
 import com.kobup.app.data.model.CatalogItem
+import com.kobup.app.data.model.InstalledVersion
 import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.repository.AppRepository
@@ -88,7 +88,10 @@ fun CatalogScreen(
     val catalog by AppRepository.catalog.collectAsState()
     val installedPackagesVersion = rememberInstalledPackagesVersion()
     val installedVersions = remember(catalog, installedPackagesVersion) {
-        catalog.associate { it.packageName to repo.getInstalledVersion(it.packageName) }
+        catalog.associate { it.packageName to repo.getInstalled(it.packageName) }
+    }
+    val updates = remember(catalog, installedVersions) {
+        availableUpdates(catalog, installedVersions::get, repo::isHeld)
     }
     var isLoading by remember { mutableStateOf(catalog.isEmpty()) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -270,6 +273,7 @@ fun CatalogScreen(
                 isTv -> {
                     TvCatalogGrid(
                         catalog = catalog,
+                        updates = updates,
                         installedVersions = installedVersions,
                         onAppClick = onAppClick,
                         firstCardFocusRequester = firstCardFocusRequester,
@@ -286,7 +290,7 @@ fun CatalogScreen(
                         onRefresh = { refresh(showRefreshIndicator = true) },
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        PhoneCatalogList(catalog, installedVersions, onAppClick)
+                        PhoneCatalogList(catalog, updates, installedVersions, onAppClick)
                     }
                 }
             }
@@ -306,11 +310,10 @@ fun CatalogScreen(
 @Composable
 private fun PhoneCatalogList(
     catalog: List<CatalogItem>,
-    installedVersions: Map<String, String?>,
+    updates: List<CatalogItem>,
+    installedVersions: Map<String, InstalledVersion?>,
     onAppClick: (CatalogItem) -> Unit,
 ) {
-    val updates = remember(catalog, installedVersions) { availableUpdates(catalog, installedVersions::get) }
-
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -325,7 +328,7 @@ private fun PhoneCatalogList(
                 )
             }
             items(updates, key = { "update-${it.id}" }) { item ->
-                AppCard(item, installedVersions[item.packageName], isTv = false, onClick = { onAppClick(item) })
+                AppCard(item, installedVersions[item.packageName], hasUpdate = true, isTv = false, onClick = { onAppClick(item) })
             }
             item {
                 Spacer(Modifier.height(8.dp))
@@ -338,7 +341,13 @@ private fun PhoneCatalogList(
             }
         }
         items(catalog, key = { it.id }) { item ->
-            AppCard(item, installedVersions[item.packageName], isTv = false, onClick = { onAppClick(item) })
+            AppCard(
+                item,
+                installedVersions[item.packageName],
+                hasUpdate = item in updates,
+                isTv = false,
+                onClick = { onAppClick(item) },
+            )
         }
     }
 }
@@ -346,13 +355,12 @@ private fun PhoneCatalogList(
 @Composable
 private fun TvCatalogGrid(
     catalog: List<CatalogItem>,
-    installedVersions: Map<String, String?>,
+    updates: List<CatalogItem>,
+    installedVersions: Map<String, InstalledVersion?>,
     onAppClick: (CatalogItem) -> Unit,
     firstCardFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
-    val updates = remember(catalog, installedVersions) { availableUpdates(catalog, installedVersions::get) }
-
     LazyVerticalGrid(
         columns = GridCells.Adaptive(280.dp),
         modifier = modifier,
@@ -373,6 +381,7 @@ private fun TvCatalogGrid(
                 AppCard(
                     item = item,
                     installedVersion = installedVersions[item.packageName],
+                    hasUpdate = true,
                     isTv = true,
                     focusRequester = if (item.id == updates.first().id) firstCardFocusRequester else null,
                     onClick = { onAppClick(item) },
@@ -391,6 +400,7 @@ private fun TvCatalogGrid(
             AppCard(
                 item = item,
                 installedVersion = installedVersions[item.packageName],
+                hasUpdate = item in updates,
                 isTv = true,
                 focusRequester = if (updates.isEmpty() && item.id == catalog.firstOrNull()?.id) {
                     firstCardFocusRequester
@@ -406,13 +416,12 @@ private fun TvCatalogGrid(
 @Composable
 private fun AppCard(
     item: CatalogItem,
-    installedVersion: String?,
+    installedVersion: InstalledVersion?,
+    hasUpdate: Boolean,
     isTv: Boolean,
     onClick: () -> Unit,
     focusRequester: FocusRequester? = null,
 ) {
-    val hasUpdate = hasUpdate(installedVersion, item.latestVersion)
-
     val iconSize = if (isTv) 64.dp else 48.dp
     val cardPadding = if (isTv) 20.dp else 16.dp
 
@@ -463,7 +472,7 @@ private fun AppCard(
                 Spacer(Modifier.height(8.dp))
                 if (installedVersion != null) {
                     Text(
-                        text = "Installed: $installedVersion",
+                        text = "Installed: ${installedVersion.name}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -512,7 +521,7 @@ private fun AppCard(
                     Spacer(Modifier.height(4.dp))
                     if (installedVersion != null) {
                         Text(
-                            text = "Installed: $installedVersion",
+                            text = "Installed: ${installedVersion.name}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

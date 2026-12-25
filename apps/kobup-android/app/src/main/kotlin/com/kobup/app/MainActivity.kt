@@ -31,6 +31,7 @@ import com.kobup.app.ui.screens.JoinScreen
 import com.kobup.app.ui.screens.SettingsScreen
 import com.kobup.app.ui.screens.SetupScreen
 import com.kobup.app.ui.screens.ShareScreen
+import com.kobup.app.ui.screens.VersionsScreen
 import com.kobup.app.ui.theme.KobupTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
@@ -143,7 +144,17 @@ private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
             AppDetailScreen(
                 initialItem = item,
                 onBack = { navController.popBackStack() },
+                onVersions = { navController.navigate("versions/${android.net.Uri.encode(json.encodeToString(it))}") },
                 onShare = { navController.navigate("share/${android.net.Uri.encode(json.encodeToString(it))}") },
+            )
+        }
+
+        composable("versions/{itemJson}") { backStackEntry ->
+            val itemJson = backStackEntry.arguments?.getString("itemJson") ?: return@composable
+            VersionsScreen(
+                item = json.decodeFromString<CatalogItem>(itemJson),
+                isTv = isTv,
+                onBack = { navController.popBackStack() },
             )
         }
 

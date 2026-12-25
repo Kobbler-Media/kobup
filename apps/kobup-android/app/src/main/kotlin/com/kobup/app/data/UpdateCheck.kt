@@ -1,13 +1,18 @@
 package com.kobup.app.data
 
 import com.kobup.app.data.model.CatalogItem
+import com.kobup.app.data.model.InstalledVersion
 import com.kobup.app.data.model.LatestVersion
 
-fun hasUpdate(installedVersionName: String?, latest: LatestVersion?): Boolean =
-    installedVersionName != null && latest != null && installedVersionName != latest.versionName
+fun hasUpdate(installed: InstalledVersion?, latest: LatestVersion?): Boolean =
+    installed != null && latest != null && latest.versionCode > installed.code
 
-fun availableUpdates(catalog: List<CatalogItem>, installedVersion: (String) -> String?): List<CatalogItem> =
-    catalog.filter { hasUpdate(installedVersion(it.packageName), it.latestVersion) }
+fun availableUpdates(
+    catalog: List<CatalogItem>,
+    installed: (String) -> InstalledVersion?,
+    isHeld: (String) -> Boolean,
+): List<CatalogItem> =
+    catalog.filter { hasUpdate(installed(it.packageName), it.latestVersion) && !isHeld(it.packageName) }
 
 fun unnotified(updates: List<CatalogItem>, notifiedVersionCodes: Map<String, Long>): List<CatalogItem> =
     updates.filter { notifiedVersionCodes[it.packageName] != it.latestVersion?.versionCode }
@@ -19,6 +24,7 @@ fun resolvedNotifications(notifiedVersionCodes: Map<String, Long>, installedVers
 fun autoUpdatable(
     catalog: List<CatalogItem>,
     self: String,
-    installedVersion: (String) -> String?,
+    installed: (String) -> InstalledVersion?,
+    isHeld: (String) -> Boolean,
     installerOf: (String) -> String?,
-): List<CatalogItem> = availableUpdates(catalog, installedVersion).filter { installerOf(it.packageName) == self }
+): List<CatalogItem> = availableUpdates(catalog, installed, isHeld).filter { installerOf(it.packageName) == self }

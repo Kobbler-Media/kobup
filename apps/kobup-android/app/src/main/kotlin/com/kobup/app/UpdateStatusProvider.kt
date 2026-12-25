@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import com.kobup.app.data.local.PrefsManager
+import com.kobup.app.data.repository.AppRepository
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -71,19 +72,10 @@ class UpdateStatusProvider : ContentProvider() {
 
                     if (serverVersionCode < 0) break
 
-                    val installedVersionCode = try {
-                        val info = ctx.packageManager.getPackageInfo(packageName, 0)
-                        if (android.os.Build.VERSION.SDK_INT >= 28) {
-                            info.longVersionCode
-                        } else {
-                            @Suppress("DEPRECATION")
-                            info.versionCode.toLong()
-                        }
-                    } catch (_: Exception) {
-                        -1L
-                    }
+                    val repo = AppRepository(ctx)
+                    val installedVersionCode = repo.getInstalled(packageName)?.code ?: -1L
 
-                    if (serverVersionCode > installedVersionCode) {
+                    if (serverVersionCode > installedVersionCode && !repo.isHeld(packageName)) {
                         cursor.addRow(arrayOf<Any?>("available", serverVersionName, serverVersionCode))
                     } else {
                         cursor.addRow(arrayOf<Any?>("up_to_date", serverVersionName, serverVersionCode))

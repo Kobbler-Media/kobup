@@ -2,6 +2,7 @@ package com.kobup.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import com.kobup.app.data.hasUpdate
 import com.kobup.app.data.repository.AppRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,12 +29,9 @@ class CheckUpdateActivity : ComponentActivity() {
 
                 if (packageName != null) {
                     val item = catalog.find { it.packageName == packageName }
-                    val installedCode = repo.getInstalledVersionCode(packageName)
+                    val installed = repo.getInstalled(packageName)
                     val latestVersionCode = item?.latestVersion?.versionCode
-                    val hasUpdate = item != null &&
-                        latestVersionCode != null &&
-                        installedCode != null &&
-                        latestVersionCode > installedCode
+                    val hasUpdate = hasUpdate(installed, item?.latestVersion) && !repo.isHeld(packageName)
 
                     setResult(
                         RESULT_OK,

@@ -1,6 +1,7 @@
 package com.kobup.app.data
 
 import com.kobup.app.data.model.CatalogItem
+import com.kobup.app.data.model.InstalledVersion
 import com.kobup.app.data.model.LatestVersion
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,27 +15,32 @@ private fun item(pkg: String, versionName: String?, versionCode: Long = 1) = Cat
     latestVersion = versionName?.let { LatestVersion(it, versionCode, "stable") },
 )
 
+private fun installed(vararg codes: Pair<String, Long>) = codes.toMap().mapValues { InstalledVersion("any", it.value) }
+
 class UpdateCheckTest {
 
     @Test
     fun hasUpdateCases() {
-        data class Case(val installed: String?, val latest: String?, val expected: Boolean)
+        data class Case(val installed: Long?, val latest: Long?, val expected: Boolean)
         listOf(
-            Case(installed = null, latest = "1.0", expected = false),
-            Case(installed = "1.0", latest = null, expected = false),
-            Case(installed = "1.0", latest = "1.0", expected = false),
-            Case(installed = "1.0", latest = "1.1", expected = true),
+            Case(installed = null, latest = 10, expected = false),
+            Case(installed = 10, latest = null, expected = false),
+            Case(installed = 10, latest = 10, expected = false),
+            Case(installed = 10, latest = 11, expected = true),
+            Case(installed = 12, latest = 11, expected = false),
         ).forEach { c ->
-            assertEquals(c.toString(), c.expected, hasUpdate(c.installed, item("a", c.latest).latestVersion))
+            val installed = c.installed?.let { InstalledVersion("any", it) }
+            val latest = c.latest?.let { LatestVersion("other", it, "stable") }
+            assertEquals(c.toString(), c.expected, hasUpdate(installed, latest))
         }
     }
 
     @Test
     fun availableUpdatesOnlyIncludesInstalledAppsBehindLatest() {
-        val installed = mapOf("a" to "1.0", "b" to "2.0")
-        val catalog = listOf(item("a", "1.1"), item("b", "2.0"), item("c", "3.0"))
+        val installed = installed("a" to 10, "b" to 20, "held" to 10)
+        val catalog = listOf(item("a", "1.1", 11), item("b", "2.0", 20), item("c", "3.0", 30), item("held", "1.1", 11))
 
-        val updates = availableUpdates(catalog) { installed[it] }
+        val updates = availableUpdates(catalog, installed::get) { it == "held" }
 
         assertEquals(listOf("a"), updates.map { it.packageName })
     }
@@ -63,11 +69,13 @@ class UpdateCheckTest {
 
     @Test
     fun autoUpdatableOnlyIncludesUpdatesKobupInstalled() {
-        val installed = mapOf("a" to "1.0", "b" to "1.0", "c" to "1.0", "d" to "2.0")
-        val installers = mapOf("a" to "com.kobup.app", "b" to "com.android.shell", "d" to "com.kobup.app")
-        val catalog = listOf(item("a", "1.1"), item("b", "1.1"), item("c", "1.1"), item("d", "2.0"), item("e", "1.0"))
+        val installed = installed("a" to 10, "b" to 10, "c" to 10, "d" to 20, "held" to 10)
+        val kobup = "com.kobup.app"
+        val installers = mapOf("a" to kobup, "b" to "com.android.shell", "d" to kobup, "held" to kobup)
+        val catalog = listOf("a" to 11L, "b" to 11L, "c" to 11L, "d" to 20L, "e" to 10L, "held" to 11L)
+            .map { (pkg, code) -> item(pkg, "any", code) }
 
-        val updates = autoUpdatable(catalog, "com.kobup.app", { installed[it] }, { installers[it] })
+        val updates = autoUpdatable(catalog, kobup, installed::get, { it == "held" }, installers::get)
 
         assertEquals(listOf("a"), updates.map { it.packageName })
     }

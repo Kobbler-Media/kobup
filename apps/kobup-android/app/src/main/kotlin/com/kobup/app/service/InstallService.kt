@@ -6,9 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
-import com.kobup.app.data.model.DexMetadataInfo
+import com.kobup.app.data.model.InstalledVersion
+import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.repository.AppRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
@@ -20,21 +22,20 @@ class InstallService(private val context: Context) {
     suspend fun downloadAndInstall(
         repo: AppRepository,
         packageName: String,
-        fromVersionCode: Long?,
-        toVersionCode: Long,
-        artifactId: String,
-        expectedSha256: String?,
-        dexMetadata: DexMetadataInfo?,
+        from: InstalledVersion?,
+        to: LatestBySlugResponse,
         onProgress: (Float) -> Unit,
         background: Boolean = false,
+        hold: Boolean = false,
+        beforeCommit: suspend () -> Unit = {},
     ) = withContext(Dispatchers.IO) {
         // The profile only spares ART the JIT warm-up, so an install goes ahead without it.
-        val profile = dexMetadata?.let { dm ->
-            runCatching { DexMetadata(repo.downloadDexMetadata(artifactId, dm.minApi).bytes(), dm.sha256) }
+        val profile = to.dexMetadata?.let { dm ->
+            runCatching { DexMetadata(repo.downloadDexMetadata(to.artifactId, dm.minApi).bytes(), dm.sha256) }
                 .onFailure { Log.w("Kobup", "installing without the baseline profile", it) }
                 .getOrNull()
         }
-        val body = repo.downloadArtifact(artifactId)
+        val body = repo.downloadArtifact(to.artifactId)
         val totalBytes = body.contentLength()
 
         val installer = context.packageManager.packageInstaller
@@ -45,7 +46,7 @@ class InstallService(private val context: Context) {
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val sessionId = installer.createSession(params)
-        val statusReceiver = commitIntent(sessionId, packageName, fromVersionCode, toVersionCode, background).intentSender
+        val statusReceiver = commitIntent(sessionId, packageName, from, to.versionCode, background, hold).intentSender
         val commit: (PackageInstaller.Session) -> Unit =
             if (background && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 { _ ->
@@ -57,7 +58,11 @@ class InstallService(private val context: Context) {
                     )
                 }
             } else {
-                { it.commit(statusReceiver) }
+                {
+                    // Not cancellable: once this has uninstalled the app, the new one has to go in.
+                    runBlocking { beforeCommit() }
+                    it.commit(statusReceiver)
+                }
             }
 
         body.byteStream().use { input ->
@@ -65,7 +70,7 @@ class InstallService(private val context: Context) {
                 session = PlatformInstallSession(installer.openSession(sessionId), commit),
                 source = input,
                 totalBytes = totalBytes,
-                expectedSha256 = expectedSha256,
+                expectedSha256 = to.sha256,
                 dexMetadata = profile,
                 onProgress = onProgress,
             )
@@ -84,9 +89,10 @@ class InstallService(private val context: Context) {
     private fun commitIntent(
         sessionId: Int,
         packageName: String,
-        fromVersionCode: Long?,
+        from: InstalledVersion?,
         toVersionCode: Long,
         background: Boolean,
+        hold: Boolean,
     ): PendingIntent {
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -96,7 +102,9 @@ class InstallService(private val context: Context) {
         val intent = Intent(context, InstallResultReceiver::class.java)
             .putExtra(InstallResultReceiver.EXTRA_BACKGROUND, background)
             .putExtra(InstallResultReceiver.EXTRA_PACKAGE, packageName)
-            .putExtra(InstallResultReceiver.EXTRA_FROM_VERSION, fromVersionCode ?: -1)
+            .putExtra(InstallResultReceiver.EXTRA_HOLD, hold)
+            .putExtra(InstallResultReceiver.EXTRA_FROM_VERSION, from?.code ?: -1)
+            .putExtra(InstallResultReceiver.EXTRA_FROM_NAME, from?.name)
             .putExtra(InstallResultReceiver.EXTRA_TO_VERSION, toVersionCode)
         return PendingIntent.getBroadcast(context, sessionId, intent, flags)
     }

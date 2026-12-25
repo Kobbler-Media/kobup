@@ -27,7 +27,8 @@ class PackageChangeReceiver : BroadcastReceiver() {
         }
 
         fun dismissResolved(context: Context) {
-            UpdateNotifier.dismissResolved(context, AppRepository(context)::getInstalledVersionCode)
+            val repo = AppRepository(context)
+            UpdateNotifier.dismissResolved(context) { repo.getInstalled(it)?.code }
         }
     }
 

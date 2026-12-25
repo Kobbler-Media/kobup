@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.util.Log
+import com.kobup.app.data.local.VersionHistory
+import com.kobup.app.data.model.InstalledVersion
 import com.kobup.app.data.repository.AppRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,8 @@ class InstallResultReceiver : BroadcastReceiver() {
         const val EXTRA_BACKGROUND = "com.kobup.app.extra.BACKGROUND"
         const val EXTRA_PACKAGE = "com.kobup.app.extra.PACKAGE"
         const val EXTRA_FROM_VERSION = "com.kobup.app.extra.FROM_VERSION"
+        const val EXTRA_FROM_NAME = "com.kobup.app.extra.FROM_NAME"
+        const val EXTRA_HOLD = "com.kobup.app.extra.HOLD"
         const val EXTRA_TO_VERSION = "com.kobup.app.extra.TO_VERSION"
 
         private val _lastResult = MutableStateFlow<InstallResult?>(null)
@@ -67,6 +71,7 @@ class InstallResultReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 Log.i("Kobup", "Install succeeded: $packageName")
+                recordInstall(context, intent)
                 _lastResult.value = InstallResult(packageName, status, null)
             }
             else -> {
@@ -74,6 +79,18 @@ class InstallResultReceiver : BroadcastReceiver() {
                 _lastResult.value = InstallResult(packageName, status, message)
             }
         }
+    }
+
+    private fun recordInstall(context: Context, intent: Intent) {
+        val packageName = intent.getStringExtra(EXTRA_PACKAGE) ?: return
+        val from = intent.getStringExtra(EXTRA_FROM_NAME)
+            ?.let { InstalledVersion(it, intent.getLongExtra(EXTRA_FROM_VERSION, -1)) }
+        VersionHistory(context).recordInstall(
+            packageName,
+            from,
+            to = intent.getLongExtra(EXTRA_TO_VERSION, -1),
+            hold = intent.getBooleanExtra(EXTRA_HOLD, false),
+        )
     }
 
     private fun report(context: Context, intent: Intent, status: Int, message: String?) {

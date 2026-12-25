@@ -26,11 +26,18 @@ class SyncWorker(
             val repo = AppRepository(applicationContext)
             val catalog = repo.refreshCatalog()
             val autoUpdates = if (AutoUpdateWorker.supported && prefs.getAutoUpdate()) {
-                autoUpdatable(catalog, applicationContext.packageName, repo::getInstalledVersion, repo::getInstallerPackage)
+                autoUpdatable(
+                    catalog,
+                    applicationContext.packageName,
+                    repo::getInstalled,
+                    repo::isHeld,
+                    repo::getInstallerPackage,
+                )
             } else {
                 emptyList()
             }
-            UpdateNotifier.sync(applicationContext, availableUpdates(catalog, repo::getInstalledVersion) - autoUpdates.toSet())
+            val updates = availableUpdates(catalog, repo::getInstalled, repo::isHeld)
+            UpdateNotifier.sync(applicationContext, updates - autoUpdates.toSet())
             if (autoUpdates.isNotEmpty()) AutoUpdateWorker.enqueue(applicationContext)
             repo.heartbeat()
             try {

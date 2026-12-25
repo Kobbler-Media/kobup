@@ -51,7 +51,7 @@ class AutoUpdateWorker(
         val installService = InstallService(applicationContext)
         val self = applicationContext.packageName
         val updates = try {
-            autoUpdatable(repo.refreshCatalog(), self, repo::getInstalledVersion, repo::getInstallerPackage)
+            autoUpdatable(repo.refreshCatalog(), self, repo::getInstalled, repo::isHeld, repo::getInstallerPackage)
         } catch (_: SignedOutException) {
             return Result.success()
         } catch (e: Exception) {
@@ -62,21 +62,18 @@ class AutoUpdateWorker(
         var failed = false
         // Replacing our own APK kills this process, so kobup updates itself last.
         updates.sortedBy { it.packageName == self }.forEach { item ->
-            val from = repo.getInstalledVersionCode(item.packageName)
+            val from = repo.getInstalled(item.packageName)
             var to: Long? = null
             try {
                 val latest = repo.getLatestBySlug(item.slug)
                 to = latest.versionCode
-                if (from != null && latest.versionCode <= from) return@forEach
+                if (from != null && latest.versionCode <= from.code) return@forEach
                 installService.abandonStaleSessions(item.packageName)
                 installService.downloadAndInstall(
                     repo = repo,
                     packageName = item.packageName,
-                    fromVersionCode = from,
-                    toVersionCode = latest.versionCode,
-                    artifactId = latest.artifactId,
-                    expectedSha256 = latest.sha256,
-                    dexMetadata = latest.dexMetadata,
+                    from = from,
+                    to = latest,
                     onProgress = {},
                     background = true,
                 )
@@ -84,7 +81,7 @@ class AutoUpdateWorker(
             } catch (e: Exception) {
                 failed = true
                 Log.e("Kobup", "Auto-update failed: ${item.packageName}", e)
-                report(repo, item.packageName, from, to, "error", e.message)
+                report(repo, item.packageName, from?.code, to, "error", e.message)
             }
         }
         return if (failed) Result.retry() else Result.success()

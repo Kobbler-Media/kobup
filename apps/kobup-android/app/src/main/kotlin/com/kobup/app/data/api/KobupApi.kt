@@ -1,5 +1,6 @@
 package com.kobup.app.data.api
 
+import com.kobup.app.data.model.AppVersion
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.model.CreateShareLinkRequest
 import com.kobup.app.data.model.CreatedShareLink
@@ -10,6 +11,7 @@ import com.kobup.app.data.model.JoinResponse
 import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.model.ShareLink
 import com.kobup.app.data.model.SharedApp
+import com.kobup.app.data.model.VersionDownload
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
@@ -34,6 +36,21 @@ interface KobupApi {
         @Query("sdkInt") sdkInt: Int? = null,
         @Query("abis") abis: String? = null,
     ): LatestBySlugResponse
+
+    @GET("api/v1/projects/{slug}/versions")
+    suspend fun getVersions(
+        @Path("slug") slug: String,
+        @Query("channel") channel: String,
+    ): List<AppVersion>
+
+    @GET("api/v1/projects/{slug}/versions/{id}")
+    suspend fun getVersion(
+        @Path("slug") slug: String,
+        @Path("id") id: String,
+        @Query("channel") channel: String,
+        @Query("sdkInt") sdkInt: Int,
+        @Query("abis") abis: String,
+    ): VersionDownload
 
     @POST("api/v1/devices/register")
     suspend fun registerDevice(@Body request: DeviceRegisterRequest): DeviceRegisterResponse

@@ -9,17 +9,22 @@ import com.kobup.app.data.ShareLinkRef
 import com.kobup.app.data.api.ApiFactory
 import com.kobup.app.data.api.KobupApi
 import com.kobup.app.data.local.PrefsManager
+import com.kobup.app.data.local.VersionHistory
 import com.kobup.app.data.joinMode
+import com.kobup.app.data.model.AppVersion
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.model.CreateShareLinkRequest
 import com.kobup.app.data.model.CreatedShareLink
 import com.kobup.app.data.model.DeviceRegisterRequest
 import com.kobup.app.data.model.InstallEventBody
+import com.kobup.app.data.model.InstalledVersion
 import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.model.ShareLink
 import com.kobup.app.data.model.SharedApp
+import androidx.core.content.pm.PackageInfoCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +34,7 @@ import retrofit2.HttpException
 import android.util.Log
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.time.Duration.Companion.seconds
 
 /** The server no longer accepts this device's sign-in. */
 class SignedOutException : Exception("This device was signed out")
@@ -36,6 +42,7 @@ class SignedOutException : Exception("This device was signed out")
 class AppRepository(private val context: Context) {
 
     private val prefs = PrefsManager(context)
+    private val history = VersionHistory(context)
     private var api: KobupApi? = null
 
     companion object {
@@ -118,7 +125,7 @@ class AppRepository(private val context: Context) {
             sdkInt = Build.VERSION.SDK_INT,
             abis = Build.SUPPORTED_ABIS.toList(),
             isTv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
-            kobupVersion = getAppVersion(),
+            kobupVersion = getInstalled(context.packageName)?.name ?: "unknown",
         )
         val response = ensureApi().registerDevice(request)
         prefs.saveDeviceId(response.deviceId)
@@ -161,6 +168,29 @@ class AppRepository(private val context: Context) {
         return ensureApi().getLatestBySlug(slug, channel = prefs.getChannel(), sdkInt = sdkInt, abis = abis)
     }
 
+    suspend fun getVersions(slug: String): List<AppVersion> =
+        ensureApi().getVersions(slug, prefs.getChannel())
+
+    /** Waits for the server to have the version, which it may first have to get from GitHub. */
+    suspend fun awaitVersion(slug: String, id: String): LatestBySlugResponse {
+        while (true) {
+            val version = try {
+                ensureApi().getVersion(
+                    slug,
+                    id,
+                    channel = prefs.getChannel(),
+                    sdkInt = Build.VERSION.SDK_INT,
+                    abis = Build.SUPPORTED_ABIS.joinToString(","),
+                )
+            } catch (e: HttpException) {
+                val reason = e.response()?.errorBody()?.string()?.takeIf { it.isNotBlank() }
+                throw IllegalStateException(reason ?: e.message(), e)
+            }
+            version.download?.let { return it }
+            delay(2.seconds)
+        }
+    }
+
     suspend fun downloadArtifact(artifactId: String) = ensureApi().downloadArtifact(artifactId)
 
     suspend fun downloadDexMetadata(artifactId: String, minApi: Int) =
@@ -186,19 +216,24 @@ class AppRepository(private val context: Context) {
         )
     }
 
-    fun getInstalledVersion(packageName: String): String? {
-        return try {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    fun getInstalled(packageName: String): InstalledVersion? {
+        val info = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
             } else {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(packageName, 0)
             }
-            info.versionName
         } catch (_: PackageManager.NameNotFoundException) {
-            null
+            return null
         }
+        return InstalledVersion(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info))
     }
+
+    fun isHeld(packageName: String): Boolean = history.isHeld(packageName, getInstalled(packageName))
+
+    /** The version the last update to what is installed now replaced. */
+    fun getPreviousVersion(packageName: String): InstalledVersion? = history.previous(packageName)
 
     fun getInstallerPackage(packageName: String): String? = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -214,25 +249,6 @@ class AppRepository(private val context: Context) {
     fun getLaunchIntent(packageName: String): Intent? =
         context.packageManager.getLaunchIntentForPackage(packageName)
 
-    fun getInstalledVersionCode(packageName: String): Long? {
-        return try {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(packageName, 0)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                info.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                info.versionCode.toLong()
-            }
-        } catch (_: PackageManager.NameNotFoundException) {
-            null
-        }
-    }
-
     /**
      * Check if a newer version of Kobup itself is available.
      * Returns the LatestBySlugResponse if an update exists, null otherwise.
@@ -240,24 +256,10 @@ class AppRepository(private val context: Context) {
     suspend fun checkSelfUpdate(): LatestBySlugResponse? {
         return try {
             val latest = getLatestBySlug("kobup")
-            val myVersionCode = getInstalledVersionCode(context.packageName) ?: return null
+            val myVersionCode = getInstalled(context.packageName)?.code ?: return null
             if (latest.versionCode > myVersionCode) latest else null
         } catch (_: Exception) {
             null
-        }
-    }
-
-    private fun getAppVersion(): String {
-        return try {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            info.versionName ?: "unknown"
-        } catch (_: Exception) {
-            "unknown"
         }
     }
 }

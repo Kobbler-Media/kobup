@@ -18,8 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,7 +35,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
@@ -50,36 +48,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kobup.app.data.changes
 import com.kobup.app.data.hasUpdate
+import com.kobup.app.data.isSameAs
+import com.kobup.app.data.model.AppVersion
 import com.kobup.app.data.model.CatalogItem
+import com.kobup.app.data.model.InstalledVersion
 import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.repository.AppRepository
-import com.kobup.app.service.InstallResultReceiver
-import com.kobup.app.service.InstallService
 import com.kobup.app.ui.components.AppIcon
+import com.kobup.app.ui.components.DowngradeDialog
+import com.kobup.app.ui.components.InstallStatus
+import com.kobup.app.ui.components.WhatsNew
 import com.kobup.app.ui.components.rememberInstalledPackagesVersion
 import com.kobup.app.ui.components.requestFocusSafely
 import com.kobup.app.ui.components.tvFocusable
-import android.content.pm.PackageInstaller
 import kotlinx.coroutines.launch
-
-enum class InstallState {
-    IDLE,
-    DOWNLOADING,
-    INSTALLING,
-    SUCCESS,      // Download done, PackageInstaller launched, waiting for result
-    INSTALLED,    // PackageInstaller confirmed success
-    ERROR,
-}
-
-// The screen can sit in the back stack across a release, so a finished outcome only
-// stands while it still refers to the latest version.
-fun visibleInstallState(state: InstallState, attemptedVersionCode: Long?, latestVersionCode: Long?): InstallState =
-    when (state) {
-        InstallState.INSTALLED, InstallState.ERROR ->
-            if (attemptedVersionCode == latestVersionCode) state else InstallState.IDLE
-        else -> state
-    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,56 +71,34 @@ fun AppDetailScreen(
     initialItem: CatalogItem,
     onBack: () -> Unit,
     onShare: (CatalogItem) -> Unit,
+    onVersions: (CatalogItem) -> Unit,
 ) {
     val context = LocalContext.current
     val isTv = remember {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
     val repo = remember { AppRepository(context) }
-    val installService = remember { InstallService(context) }
     val scope = rememberCoroutineScope()
 
     val catalog by AppRepository.catalog.collectAsState()
     val item = catalog.find { it.slug == initialItem.slug } ?: initialItem
     val installedPackagesVersion = rememberInstalledPackagesVersion()
-    val installedVersion = remember(item.packageName, installedPackagesVersion) {
-        repo.getInstalledVersion(item.packageName)
-    }
-    val installedVersionCode = remember(item.packageName, installedPackagesVersion) {
-        repo.getInstalledVersionCode(item.packageName)
-    }
-    val isInstalled = installedVersion != null
+    val installed = remember(item.packageName, installedPackagesVersion) { repo.getInstalled(item.packageName) }
+    val isHeld = remember(item.packageName, installedPackagesVersion) { repo.isHeld(item.packageName) }
+    val isInstalled = installed != null
     val launchIntent = remember(item.packageName, isInstalled) {
         if (isInstalled) repo.getLaunchIntent(item.packageName) else null
     }
     val latestVersionName = item.latestVersion?.versionName
-    val hasUpdate = hasUpdate(installedVersion, item.latestVersion)
+    val hasUpdate = hasUpdate(installed, item.latestVersion)
+    val installer = rememberAppInstaller(item, repo)
+    val installState = installer.state
 
     var artifactInfo by remember { mutableStateOf<LatestBySlugResponse?>(null) }
     var artifactLoading by remember { mutableStateOf(true) }
-    var installState by remember { mutableStateOf(InstallState.IDLE) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var errorMessage by remember { mutableStateOf("") }
-    var attemptedVersionCode by remember { mutableStateOf<Long?>(null) }
+    var versions by remember { mutableStateOf<List<AppVersion>>(emptyList()) }
 
-    LaunchedEffect(item.latestVersion?.versionCode) {
-        installState = visibleInstallState(installState, attemptedVersionCode, item.latestVersion?.versionCode)
-    }
-
-    // Observe install results from the PackageInstaller broadcast
-    val installResult by InstallResultReceiver.lastResult.collectAsState()
-    LaunchedEffect(installResult) {
-        val result = installResult ?: return@LaunchedEffect
-        if (installState == InstallState.SUCCESS || installState == InstallState.INSTALLING) {
-            if (result.status == PackageInstaller.STATUS_SUCCESS) {
-                installState = InstallState.INSTALLED
-            } else if (result.status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                errorMessage = result.message ?: "Install failed (status ${result.status})"
-                installState = InstallState.ERROR
-            }
-            InstallResultReceiver.clear()
-        }
-    }
+    LaunchedEffect(item.latestVersion?.versionCode) { installer.latestIs(item.latestVersion?.versionCode) }
 
     LifecycleResumeEffect(Unit) {
         scope.launch {
@@ -157,6 +119,14 @@ fun AppDetailScreen(
             // No artifact available
         }
         artifactLoading = false
+    }
+
+    LaunchedEffect(item.slug, item.latestVersion?.versionCode) {
+        try {
+            versions = repo.getVersions(item.slug)
+        } catch (_: Exception) {
+            // The versions screen says what went wrong; here there is just no changelog.
+        }
     }
 
     var canShare by remember { mutableStateOf(false) }
@@ -183,35 +153,10 @@ fun AppDetailScreen(
 
     fun startInstall() {
         val info = artifactInfo ?: return
-        attemptedVersionCode = info.versionCode
-        scope.launch {
-            installState = InstallState.DOWNLOADING
-            progress = 0f
-            try {
-                installService.downloadAndInstall(
-                    repo = repo,
-                    packageName = item.packageName,
-                    fromVersionCode = installedVersionCode,
-                    toVersionCode = info.versionCode,
-                    artifactId = info.artifactId,
-                    expectedSha256 = info.sha256,
-                    dexMetadata = info.dexMetadata,
-                    onProgress = { progress = it },
-                )
-                installState = InstallState.SUCCESS
-            } catch (e: Exception) {
-                errorMessage = e.message ?: "Install failed"
-                installState = InstallState.ERROR
-                repo.reportInstallEvent(
-                    packageName = item.packageName,
-                    fromVersionCode = installedVersionCode,
-                    toVersionCode = info.versionCode,
-                    status = "error",
-                    message = e.message,
-                )
-            }
-        }
+        installer.install(item) { info }
     }
+
+    DowngradeDialog(installer, item)
 
     Scaffold(
         topBar = {
@@ -273,8 +218,8 @@ fun AppDetailScreen(
 
             // Version info
             Column(verticalArrangement = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp)) {
-                if (installedVersion != null) {
-                    DetailRow("Installed version", installedVersion)
+                if (installed != null) {
+                    DetailRow("Installed version", installed.name)
                 }
                 if (latestVersionName != null) {
                     DetailRow("Latest version", latestVersionName)
@@ -286,6 +231,16 @@ fun AppDetailScreen(
                 if (sizeBytes != null) {
                     DetailRow("Size", formatFileSize(sizeBytes))
                 }
+            }
+
+            if (isHeld) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "You went back to this version, so it isn't updated automatically. Updating it yourself " +
+                        "turns automatic updates on again.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             Spacer(Modifier.height(32.dp))
@@ -346,48 +301,8 @@ fun AppDetailScreen(
                     }
                 }
 
-                InstallState.DOWNLOADING -> {
-                    Column {
-                        Text("Downloading...", style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
-
-                InstallState.INSTALLING -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Installing...")
-                    }
-                }
-
-                InstallState.SUCCESS -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Installing — confirm in the system dialog if prompted...", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-
                 InstallState.INSTALLED -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Installed successfully!", style = MaterialTheme.typography.bodyMedium)
-                    }
+                    InstallStatus(installer, isTv)
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = onBack,
@@ -399,26 +314,47 @@ fun AppDetailScreen(
                     }
                 }
 
-                InstallState.ERROR -> {
-                    Column {
-                        Text(
-                            text = "Error: $errorMessage",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { startInstall() },
-                            modifier = Modifier
-                                .focusRequester(actionFocusRequester)
-                                .then(if (isTv) Modifier.tvFocusable() else Modifier),
-                        ) {
-                            Text("Retry")
-                        }
-                    }
+                else -> InstallStatus(installer, isTv, Modifier.focusRequester(actionFocusRequester))
+            }
+
+            Changelog(item, installed, repo.getPreviousVersion(item.packageName), versions)
+
+            if (versions.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                OutlinedButton(
+                    onClick = { onVersions(item) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = if (isTv) 56.dp else 48.dp)
+                        .then(if (isTv) Modifier.tvFocusable() else Modifier),
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("All versions")
                 }
             }
         }
     }
+}
+
+/** What updating would bring, or else what the last update brought. */
+@Composable
+private fun Changelog(
+    item: CatalogItem,
+    installed: InstalledVersion?,
+    previous: InstalledVersion?,
+    versions: List<AppVersion>,
+) {
+    val latest = item.latestVersion?.let { InstalledVersion(it.versionName, it.versionCode) } ?: return
+    val (title, news) = when {
+        installed == null -> "What's new in ${latest.name}" to versions.filter { it.isSameAs(latest) }
+        latest.code > installed.code ->
+            "New since ${installed.name}" to changes(versions, after = installed, upTo = latest)
+        previous != null ->
+            "New since you updated from ${previous.name}" to changes(versions, after = previous, upTo = installed)
+        else -> "What's new in ${installed.name}" to versions.filter { it.isSameAs(installed) }
+    }
+    WhatsNew(title, news, Modifier.padding(top = 32.dp))
 }
 
 @Composable
