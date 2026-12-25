@@ -57,6 +57,14 @@ The admin user is created on first boot from `ADMIN_EMAIL` / `ADMIN_BOOTSTRAP_PA
    ```
 4. **Pair a device**: install the Kobup Android app, which displays a 6-digit PIN. Enter that PIN in the web UI. The device then pulls the catalog and installs updates; FCM push (if configured) makes it immediate rather than on the next poll.
 
+## Releases from GitHub
+
+Link a project to a GitHub repository (**New project**, or **GitHub** on the project's page) and Kobup publishes the repository's latest release whenever it changes. Every earlier release with an APK is listed too: on the device, **All versions** on an app's page shows each changelog and installs any of them. The server only downloads an older version's APKs when a device first asks for it, and prunes them again with the usual retention.
+
+Android refuses to install an older version over a newer one, so going back uninstalls the app first, which erases its data on that device. Kobup says so before it does, and leaves the app out of automatic updates until it is updated by hand.
+
+Apps that are uploaded instead have the same list and changelogs, for as many releases as the server keeps.
+
 ## Local development
 
 ### API
@@ -85,7 +93,7 @@ docker compose -f docker-compose.dev.yml up --build
 Open `apps/kobup-android` in Android Studio. Two things are **not** in the repo and you must supply them yourself:
 
 - **`app/google-services.json`** — Firebase config for push notifications. Copy `app/google-services.json.example` and fill it in from your own Firebase project (Firebase console → Project settings → Your apps → Android app → *Download google-services.json*). The build does **not** fail without it: `app/build.gradle.kts` applies the Google Services plugin only when the file exists, so the app compiles and runs with FCM push simply disabled.
-- **`.kobup.json`** — deployment target for `./gradlew :app:publishToKobup`. Copy `.kobup.json.example` to `.kobup.json` in `apps/kobup-android/` and set `server` to your Kobup instance. This file is read from a fixed path (`<project root>/.kobup.json`) and only by the `publishToKobup` task, so a plain build or `assembleDebug` does not need it. Publishing also needs `KOBUP_TOKEN` (a CI token created in the web admin) in the environment or in `apps/kobup-android/.env`, and a release keystore (see below). An optional `"github": {"repo": "owner/name", "user": "<gh account>", "tagPrefix": "v"}` entry also attaches the signed APKs to a GitHub release of that repo via the `gh` CLI (kobapp uses the same helper and option).
+- **`.kobup.json`** — deployment target for `./gradlew :app:publishToKobup`. Copy `.kobup.json.example` to `.kobup.json` in `apps/kobup-android/` and set `server` to your Kobup instance. This file is read from a fixed path (`<project root>/.kobup.json`) and only by the `publishToKobup` task, so a plain build or `assembleDebug` does not need it. Publishing also needs `KOBUP_TOKEN` (a CI token created in the web admin) in the environment or in `apps/kobup-android/.env`, and a release keystore (see below). An optional `"github": {"repo": "owner/name", "user": "<gh account>", "tagPrefix": "v"}` entry also attaches the signed APKs to a GitHub release of that repo via the `gh` CLI (kobapp uses the same helper and option). The changelog is the commits since the last published version, or `RELEASE_NOTES` from the environment.
 
 Both files are gitignored.
 
@@ -116,7 +124,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 | `KOBUP_DATA` | `kobup_data` | No | Named volume or host path for `/data` (Docker only) |
 | `KOBUP_API_PORT` / `KOBUP_WEB_PORT` | `8080` / `5175` | No | Host ports (Docker only) |
 | `FCM_SERVICE_ACCOUNT_JSON` | *(none)* | For push | In-container path to a Firebase service account JSON |
-| `KOBUP_GITHUB_TOKEN` | *(none)* | For GitHub ingest | PAT for pulling releases from GitHub Releases |
+| `KOBUP_GITHUB_TOKEN` | *(none)* | For private repositories | PAT for reading linked GitHub repositories; also raises the API limit from 60 requests an hour |
 | `KOBUP_GITHUB_API_URL` | `https://api.github.com` | No | GitHub API base, for GitHub Enterprise |
 | `GITHUB_POLL_INTERVAL_SECS` | `3600` | No | GitHub poll interval |
 | `MAX_RELEASES_PER_CHANNEL` | `10` | No | Retention per project/channel; older releases pruned hourly |

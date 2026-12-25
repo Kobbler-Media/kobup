@@ -33,6 +33,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - Passkeys (`src/passkeys.rs`, webauthn-rs) sign in to a normal `session`. The relying party is the first of `KOBUP_WEB_ORIGINS`, else `KOBUP_BASE_URL`; without a domain name there they are off
 - Project icons are rendered from the APK's launcher icon (`src/apk_icon/`) on upload and publish, unless an admin uploaded one (`projects.icon_custom`)
 - Share links (`/share/{token}` in the web UI) give one project without a login: a single release (`release_id` set, kept by retention while the link lives) or a channel's latest. The latter can also be opened in Kobup (`kobup://share/{token}?server=`), which joins as a guest
+- `src/versions.rs` is the one list of installable versions: releases stored here plus those only in the GitHub index, whose APKs are fetched when a device first asks and pruned again by retention. A release uploaded another way is matched to its tag by version
 - Private projects (`projects.visibility`) are only in the catalog and `latest` for paired devices, CI and guests they were shared with. The `kobup` project has to stay public
 - Removing a device revokes the sign-in recorded on it at register or heartbeat
 - PIN login is delegated to an external PIN broker (default `https://pin.biboop.com`, override with `KOBUP_PIN_SERVICE_URL` / `-PpinServiceUrl`), namespace `kobup`
@@ -61,7 +62,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 ## Background tasks
 
 - **Artifact retention** (`src/retention.rs`) — prunes releases beyond `MAX_RELEASES_PER_CHANNEL` per project/channel, runs hourly
-- **GitHub polling** (`src/github.rs`) — polls GitHub releases for configured projects, interval via `GITHUB_POLL_INTERVAL_SECS`
+- **GitHub polling** (`src/github/`) — for linked projects, indexes every release of the repository (`github_releases`) and stores the latest one's APKs, interval via `GITHUB_POLL_INTERVAL_SECS`
 
 ## Web frontend
 
@@ -75,6 +76,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - `app/google-services.json` and `.kobup.json` are per-developer and gitignored; copy the `.example` files next to them
 - The Google Services plugin is applied only if `google-services.json` exists, so builds work without FCM
 - Release signing reads `KOBUP_KEYSTORE_PASSWORD` / `KOBUP_KEY_PASSWORD` from `.env` (and `KOBUP_KEYSTORE_PATH` from the environment)
+- Android refuses downgrades, so going back to an older version uninstalls first (after downloading). `VersionHistory` then holds the app: no automatic update until the user updates it
 - SDK uses ContentProvider IPC (`com.kobup.app.provider`) for `getUpdateStatus()`
 - Intent-based IPC for `openKobup()` (`com.kobup.action.OPEN_APP`)
 - All SDK methods are safe when Kobup is not installed
