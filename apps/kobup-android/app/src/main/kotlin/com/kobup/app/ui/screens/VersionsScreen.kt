@@ -182,7 +182,8 @@ private fun VersionCard(
                 OutlinedButton(
                     onClick = onInstall,
                     enabled = canInstall,
-                    modifier = if (isTv) Modifier.tvFocusable() else Modifier,
+                    // Moving down with a remote skips anything narrower than the changelog above it.
+                    modifier = if (isTv) Modifier.fillMaxWidth().tvFocusable() else Modifier,
                 ) { Text("Install") }
             }
             status()
