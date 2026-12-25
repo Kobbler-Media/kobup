@@ -12,6 +12,9 @@
 // task paths, built after the version bump) and `kobupGithubExtraDir` (root-relative directory
 // whose files are attached) as extra properties before applying this script.
 //
+// The changelog is the commits since the last published version, whose hash versionName ends in, or
+// RELEASE_NOTES from the environment. It goes to kobup and into the GitHub release.
+//
 // Usage: ./gradlew :app:publishToKobup
 //
 // Kotlin rather than Groovy: Gradle's Groovy cannot compile a script on a newer JDK than
@@ -89,6 +92,14 @@ tasks.register("publishToKobup") {
         propsFile.writeText(lines.joinToString("\n") + "\n")
         logger.lifecycle("Bumped version: $oldName ($oldCode) → $newName ($newCode)")
 
+        val notes = System.getenv("RELEASE_NOTES")?.takeIf { it.isNotBlank() } ?: run {
+            val lastHash = oldName.substringAfter("+", "")
+            // Only this app's directory: the repository may hold other things.
+            val (logExit, log) = run("git", "log", "--no-merges", "--format=- %s", "$lastHash..HEAD", "--", ".")
+            if (lastHash.isEmpty() || logExit != 0) "" else log.lines().filterNot { it.startsWith("- Release ") }.joinToString("\n")
+        }
+        logger.lifecycle(if (notes.isBlank()) "No changelog for this release." else "Changelog:\n$notes")
+
         fun fail(message: String): Nothing {
             propsFile.writeText(original)
             throw GradleException(message)
@@ -138,6 +149,9 @@ tasks.register("publishToKobup") {
 
         // ABI splits go up in one request: the server files them under one release and
         // hands each device the smallest APK its ABIs can run.
+        val notesFile = File(publishApkDir, "release-notes.md").apply { writeText(notes) }
+        // `<` sends the file as a plain field; the text itself could start with a character curl acts on.
+        val notesField = if (notes.isBlank()) emptyList() else listOf("-F", "release_notes=<${notesFile.absolutePath}")
         val apkFields = apks.flatMap { listOf("-F", "apk=@${it.absolutePath}") }
         logger.lifecycle("Publishing ${apks.joinToString { it.name }} (v$newName code $newCode) with ${dmFields.size / 2} profile(s) to $server")
         val (uploadExit, uploadOutput) = run(
@@ -146,7 +160,7 @@ tasks.register("publishToKobup") {
                 "-H", "Authorization: Bearer $token",
                 "-F", "channel=$channel",
                 "-F", "publish=true",
-            ) + apkFields + dmFields,
+            ) + notesField + apkFields + dmFields,
         )
         if (uploadExit != 0) fail("Kobup publish failed (exit $uploadExit):\n$uploadOutput")
         logger.lifecycle("Published successfully:\n$uploadOutput")
@@ -163,19 +177,20 @@ tasks.register("publishToKobup") {
                 val name = if (variant.isEmpty()) "$slug-$version.apk" else "$slug-$version-$variant.apk"
                 apk.copyTo(File(assetDir, name)).absolutePath
             } + extraAssets.map { it.absolutePath }
+            val notesArgs = if (notes.isBlank()) listOf("--generate-notes") else listOf("--notes-file", notesFile.absolutePath)
             logger.lifecycle("Creating GitHub release $tag on $githubRepo...")
             // Over git, not `gh --target`: the API refuses to create a tag on a commit that
             // touches .github/workflows unless the token carries the `workflow` scope.
             val tagRef = "$gitSha:refs/tags/$tag"
             val (tagExit, tagOutput) = run("git", "push", "git@github.com:$githubRepo.git", tagRef)
             if (tagExit != 0) {
-                throw GradleException("Published to kobup, but pushing tag $tag failed. Retry with:\n  git push git@github.com:$githubRepo.git $tagRef\n  gh release create $tag -R $githubRepo --verify-tag --generate-notes ${assets.joinToString(" ")}\n$tagOutput")
+                throw GradleException("Published to kobup, but pushing tag $tag failed. Retry with:\n  git push git@github.com:$githubRepo.git $tagRef\n  gh release create $tag -R $githubRepo --verify-tag ${notesArgs.joinToString(" ")} ${assets.joinToString(" ")}\n$tagOutput")
             }
             val gh = ProcessBuilder(
                 listOf(
                     "gh", "release", "create", tag, "-R", githubRepo,
-                    "--verify-tag", "--title", "$projectName $newName", "--generate-notes",
-                ) + assets,
+                    "--verify-tag", "--title", "$projectName $newName",
+                ) + notesArgs + assets,
             ).directory(publishRootDir).redirectErrorStream(true)
             gh.environment()["GH_TOKEN"] = githubToken
             val proc = gh.start()
@@ -183,7 +198,7 @@ tasks.register("publishToKobup") {
             // Kobup already has this release and version.properties stays bumped, so only the
             // GitHub half needs redoing.
             if (proc.waitFor() != 0) {
-                throw GradleException("Published to kobup, but the GitHub release failed. Retry with:\n  gh release create $tag -R $githubRepo --verify-tag --generate-notes ${assets.joinToString(" ")}\n$ghOutput")
+                throw GradleException("Published to kobup, but the GitHub release failed. Retry with:\n  gh release create $tag -R $githubRepo --verify-tag ${notesArgs.joinToString(" ")} ${assets.joinToString(" ")}\n$ghOutput")
             }
             logger.lifecycle("GitHub release: $ghOutput")
         }
