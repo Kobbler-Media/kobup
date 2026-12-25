@@ -10,10 +10,12 @@ pub mod dex_metadata;
 pub mod github_releases;
 pub mod guests;
 pub mod install_events;
+pub mod invites;
 pub mod passkeys;
 pub mod projects;
 pub mod releases;
 pub mod share_links;
+pub mod user_projects;
 pub mod users;
 
 pub type Result<T> = std::result::Result<T, sqlx::Error>;

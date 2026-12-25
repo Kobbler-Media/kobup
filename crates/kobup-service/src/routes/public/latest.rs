@@ -119,6 +119,7 @@ pub async fn visible_channel(
         Access::All => true,
         Access::Project(id) => project.is_public() || *id == project.id,
         Access::Guest(_) => project.is_public() || shared.is_some(),
+        Access::Projects(ids) => project.is_public() || ids.contains(&project.id),
         Access::Public => project.is_public(),
     };
     if !visible {

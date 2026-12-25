@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO user_projects (user_id, project_id) SELECT ?, project_id FROM invite_projects WHERE invite_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "da9f77bfdd7d65bb65f87137b35e2a9944779744533403bb018d62f718a4fc3c"
+}

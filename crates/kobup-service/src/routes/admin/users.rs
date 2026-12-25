@@ -2,17 +2,38 @@ use axum::{
     Json,
     extract::{Path, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+use crate::routes::internal_error;
 use crate::{AppState, auth, repositories};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedUser {
+    #[serde(flatten)]
+    user: repositories::users::User,
+    /// The only projects they see. Null for all of them.
+    project_ids: Option<Vec<String>>,
+}
 
 pub async fn list(
     State(state): State<AppState>,
     _auth: crate::routes::AuthUser,
 ) -> impl IntoResponse {
-    match repositories::users::list(&state.pool).await {
+    let listed = async {
+        let mut listed = Vec::new();
+        for user in repositories::users::list(&state.pool).await? {
+            let project_ids = match user.limited {
+                true => Some(repositories::user_projects::list(&state.pool, &user.id).await?),
+                false => None,
+            };
+            listed.push(ListedUser { user, project_ids });
+        }
+        Ok::<_, sqlx::Error>(listed)
+    };
+    match listed.await {
         Ok(users) => Json(users).into_response(),
         Err(e) => {
             tracing::error!(error = %e, "failed to list users");
@@ -70,6 +91,46 @@ pub async fn create(
             (StatusCode::INTERNAL_SERVER_ERROR, "failed to create user").into_response()
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetProjectsRequest {
+    /// Null lets them see everything.
+    pub project_ids: Option<Vec<String>>,
+}
+
+pub async fn set_projects(
+    State(state): State<AppState>,
+    _auth: crate::routes::AuthUser,
+    Path(id): Path<String>,
+    Json(payload): Json<SetProjectsRequest>,
+) -> Response {
+    match repositories::users::get_by_id(&state.pool, &id).await {
+        Ok(Some((_, _, role))) if auth::Role::parse(&role) == Some(auth::Role::Viewer) => {}
+        Ok(Some(_)) => {
+            return (StatusCode::BAD_REQUEST, "only viewers can be limited").into_response();
+        }
+        Ok(None) => return (StatusCode::NOT_FOUND, "user not found").into_response(),
+        Err(e) => return internal_error("failed to get user", &e),
+    }
+    let ids = payload.project_ids.as_deref();
+    match all_exist(&state, ids.unwrap_or_default()).await {
+        Ok(true) => {}
+        Ok(false) => return (StatusCode::BAD_REQUEST, "project not found").into_response(),
+        Err(e) => return internal_error("failed to list projects", &e),
+    }
+    match repositories::user_projects::set(&state.pool, &id, ids).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => internal_error("failed to limit user", &e),
+    }
+}
+
+pub async fn all_exist(state: &AppState, project_ids: &[String]) -> Result<bool, sqlx::Error> {
+    let projects = repositories::projects::list(&state.pool).await?;
+    Ok(project_ids
+        .iter()
+        .all(|id| projects.iter().any(|p| p.id == *id)))
 }
 
 #[derive(Deserialize)]

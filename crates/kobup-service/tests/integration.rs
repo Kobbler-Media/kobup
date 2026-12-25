@@ -10,6 +10,8 @@ use webauthn_authenticator_rs::{WebauthnAuthenticator, softpasskey::SoftPasskey}
 
 #[path = "integration/github.rs"]
 mod github;
+#[path = "integration/invites.rs"]
+mod invites;
 
 /// Build a minimal valid Android binary XML representing an AndroidManifest.xml
 /// with the given package name, version code, and version name.

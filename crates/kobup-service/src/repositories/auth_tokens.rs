@@ -45,24 +45,31 @@ pub async fn validate_token(
     Ok(row)
 }
 
-/// Validate a token with the given scope. Returns the user's id and role if valid.
-pub async fn validate_with_role(
+pub struct SignedIn {
+    pub user_id: String,
+    pub role: String,
+    /// Sees only the projects in `user_projects`.
+    pub limited: bool,
+}
+
+/// Validate a token with the given scope. Returns who it belongs to if valid.
+pub async fn validate_with_user(
     pool: &DbPool,
     token: &str,
     scope: &str,
-) -> super::Result<Option<(String, String)>> {
+) -> super::Result<Option<SignedIn>> {
     if token.is_empty() {
         return Ok(None);
     }
     let token_hash = hash_token(token);
-    let row = sqlx::query!(
-        "SELECT u.id, u.role FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.scope = ? AND t.revoked = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
+    sqlx::query_as!(
+        SignedIn,
+        r#"SELECT u.id AS user_id, u.role, u.limited AS "limited: bool" FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.scope = ? AND t.revoked = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))"#,
         token_hash,
         scope,
     )
     .fetch_optional(pool)
-    .await?;
-    Ok(row.map(|r| (r.id, r.role)))
+    .await
 }
 
 /// Devices in use stay signed in; one that stops checking in lapses.

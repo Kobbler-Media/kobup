@@ -2,6 +2,7 @@ pub mod auth;
 pub mod channels;
 pub mod devices;
 pub mod github;
+pub mod invites;
 pub mod passkeys;
 pub mod pin_login;
 pub mod projects;

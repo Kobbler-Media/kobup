@@ -2,7 +2,7 @@ use axum::{
     Json,
     extract::{Path, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
 };
 use serde::Serialize;
 
@@ -63,9 +63,12 @@ impl From<artifacts::Artifact> for ArtifactResponse {
 
 pub async fn list(
     State(state): State<AppState>,
-    _auth: SessionUser,
+    user: SessionUser,
     Path(project_id): Path<String>,
-) -> impl IntoResponse {
+) -> Response {
+    if let Err(resp) = user.project(&state, &project_id).await {
+        return resp;
+    }
     let release_list = match releases::list_by_project(&state.pool, &project_id).await {
         Ok(r) => r,
         Err(e) => {

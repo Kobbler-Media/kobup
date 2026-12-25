@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, email, role, created_at FROM users ORDER BY created_at DESC",
+  "query": "SELECT u.id AS user_id, u.role, u.limited AS \"limited: bool\" FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.scope = ? AND t.revoked = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
   "describe": {
     "columns": [
       {
-        "name": "id",
+        "name": "user_id",
         "ordinal": 0,
         "type_info": "Text",
         "origin": {
@@ -15,19 +15,8 @@
         }
       },
       {
-        "name": "email",
-        "ordinal": 1,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "email"
-          }
-        }
-      },
-      {
         "name": "role",
-        "ordinal": 2,
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,26 +26,25 @@
         }
       },
       {
-        "name": "created_at",
-        "ordinal": 3,
-        "type_info": "Text",
+        "name": "limited: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "users",
-            "name": "created_at"
+            "name": "limited"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 2
     },
     "nullable": [
-      false,
       false,
       false,
       false
     ]
   },
-  "hash": "bb496f3fe8d01e19f9e26ce3a6136298eb6ff39ee4712b39faae2b0e11af6683"
+  "hash": "3ae64c7369f3db938cdbfa53d79f8ef35ae5c7d9920c1d6680331272e57014b7"
 }

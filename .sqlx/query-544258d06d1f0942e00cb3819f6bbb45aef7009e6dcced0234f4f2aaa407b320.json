@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, email, role, created_at FROM users WHERE id = ?",
+  "query": "SELECT id, email, role, limited AS \"limited: bool\", created_at FROM users WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "created_at",
+        "name": "limited: bool",
         "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "limited"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -55,8 +66,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "5d38ac50269115d6cf7c678d0382ec3d8a821cf213fd7d6209b675090c10fd88"
+  "hash": "544258d06d1f0942e00cb3819f6bbb45aef7009e6dcced0234f4f2aaa407b320"
 }

@@ -82,8 +82,15 @@ impl From<repositories::channels::Channel> for ChannelResponse {
     }
 }
 
-pub async fn list(State(state): State<AppState>, _auth: SessionUser) -> impl IntoResponse {
-    match repositories::projects::list(&state.pool).await {
+pub async fn list(State(state): State<AppState>, user: SessionUser) -> impl IntoResponse {
+    let visible = async {
+        let mut projects = repositories::projects::list(&state.pool).await?;
+        if let Some(allowed) = user.projects(&state.pool).await? {
+            projects.retain(|p| allowed.contains(&p.id));
+        }
+        Ok::<_, sqlx::Error>(projects)
+    };
+    match visible.await {
         Ok(projects) => {
             let resp: Vec<ProjectResponse> = projects.into_iter().map(Into::into).collect();
             Json(resp).into_response()
@@ -167,19 +174,13 @@ pub async fn get_or_create(state: &AppState, payload: CreateProjectRequest) -> R
 
 pub async fn get(
     State(state): State<AppState>,
-    _auth: SessionUser,
+    user: SessionUser,
     Path(id): Path<String>,
 ) -> Response {
-    let project = match repositories::projects::get_by_id(&state.pool, &id).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return (StatusCode::NOT_FOUND, "project not found").into_response(),
-        Err(e) => {
-            tracing::error!(error = %e, "failed to get project");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "failed to get project").into_response();
-        }
-    };
-
-    detail(&state, project).await
+    match user.project(&state, &id).await {
+        Ok(project) => detail(&state, project).await,
+        Err(resp) => resp,
+    }
 }
 
 pub async fn detail(state: &AppState, project: repositories::projects::Project) -> Response {

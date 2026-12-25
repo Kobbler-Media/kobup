@@ -51,10 +51,10 @@ fn refused(error: GithubError) -> Response {
 
 pub async fn status(
     State(state): State<AppState>,
-    _auth: SessionUser,
+    user: SessionUser,
     Path(project_id): Path<String>,
 ) -> Response {
-    let project = match project(&state, &project_id).await {
+    let project = match user.project(&state, &project_id).await {
         Ok(p) => p,
         Err(resp) => return resp,
     };

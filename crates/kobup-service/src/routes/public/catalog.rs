@@ -73,7 +73,16 @@ pub async fn catalog(
     Query(params): Query<CatalogQuery>,
 ) -> impl IntoResponse {
     let items = match access {
-        Access::Guest(id) => guest_items(&state, &id, params).await,
+        Access::Guest(id) => match guests::apps(&state.pool, &id).await {
+            Ok(apps) => {
+                let apps = apps.into_iter().map(|a| (a.project_id, Some(a.channel)));
+                limited_items(&state, apps, params).await
+            }
+            Err(e) => Err(e),
+        },
+        Access::Projects(ids) => {
+            limited_items(&state, ids.into_iter().map(|id| (id, None)), params).await
+        }
         Access::Project(id) => items(&state, params, Projects::PublicAnd(id)).await,
         Access::Public => items(&state, params, Projects::Public).await,
         Access::All => items(&state, params, Projects::All).await,
@@ -87,19 +96,20 @@ pub async fn catalog(
     }
 }
 
-/// What was shared with the guest, plus Kobup so it can update itself.
-async fn guest_items(
+/// Only the given projects, on their channel if they come with one, plus Kobup so it can update
+/// itself.
+async fn limited_items(
     state: &AppState,
-    guest_id: &str,
+    apps: impl Iterator<Item = (String, Option<String>)>,
     params: CatalogQuery,
 ) -> Result<Vec<CatalogItem>, sqlx::Error> {
     let mut shared = Vec::new();
-    for app in guests::apps(&state.pool, guest_id).await? {
+    for (project_id, channel) in apps {
         let params = CatalogQuery {
-            channel: Some(app.channel),
+            channel: channel.or(params.channel.clone()),
             ..params.clone()
         };
-        shared.extend(items(state, params, Projects::Only(app.project_id)).await?);
+        shared.extend(items(state, params, Projects::Only(project_id)).await?);
     }
     if !shared.iter().any(|item| item.slug == KOBUP_SLUG) {
         let public = items(state, params, Projects::Public).await?;

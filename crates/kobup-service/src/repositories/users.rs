@@ -8,13 +8,14 @@ pub struct User {
     pub id: String,
     pub email: String,
     pub role: String,
+    pub limited: bool,
     pub created_at: String,
 }
 
 pub async fn list(pool: &DbPool) -> super::Result<Vec<User>> {
     let rows = sqlx::query_as!(
         User,
-        "SELECT id, email, role, created_at FROM users ORDER BY created_at DESC",
+        r#"SELECT id, email, role, limited AS "limited: bool", created_at FROM users ORDER BY created_at DESC"#,
     )
     .fetch_all(pool)
     .await?;
@@ -41,7 +42,7 @@ pub async fn create(
     // Return the created user (fetch to get the DB-generated created_at)
     let row = sqlx::query_as!(
         User,
-        "SELECT id, email, role, created_at FROM users WHERE id = ?",
+        r#"SELECT id, email, role, limited AS "limited: bool", created_at FROM users WHERE id = ?"#,
         id
     )
     .fetch_one(pool)

@@ -177,6 +177,16 @@ pub fn create_router(state: AppState) -> Router {
             "/api/v1/admin/users/{id}/password",
             put(admin::users::reset_password),
         )
+        .route(
+            "/api/v1/admin/users/{id}/projects",
+            put(admin::users::set_projects),
+        )
+        // Admin invites
+        .route(
+            "/api/v1/admin/invites",
+            get(admin::invites::list).post(admin::invites::create),
+        )
+        .route("/api/v1/admin/invites/{id}", delete(admin::invites::delete))
         // Admin PIN login
         .route(
             "/api/v1/admin/pin-login/device",
@@ -235,6 +245,10 @@ pub fn create_router(state: AppState) -> Router {
         )
         .route("/api/v1/share/{token}", get(public::share::get))
         .route("/api/v1/share/{token}/join", post(public::share::join))
+        .route(
+            "/api/v1/invite/{token}",
+            get(public::invites::get).post(public::invites::sign_up),
+        )
         // Public devices
         .route("/api/v1/devices/register", post(public::devices::register))
         .route(
