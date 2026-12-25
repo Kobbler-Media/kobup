@@ -1,7 +1,7 @@
 pub mod auth;
 pub mod channels;
 pub mod devices;
-pub mod github_ingest;
+pub mod github;
 pub mod passkeys;
 pub mod pin_login;
 pub mod projects;

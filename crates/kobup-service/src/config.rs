@@ -63,7 +63,7 @@ impl Config {
             .and_then(|v| v.parse().ok())
             .unwrap_or(32);
         let fcm_service_account_json = env::var("FCM_SERVICE_ACCOUNT_JSON").ok();
-        let github_token = env::var("KOBUP_GITHUB_TOKEN").ok();
+        let github_token = non_blank(env::var("KOBUP_GITHUB_TOKEN").ok());
         let github_api_url = non_blank(env::var("KOBUP_GITHUB_API_URL").ok())
             .map(|v| v.trim().trim_end_matches('/').to_string())
             .unwrap_or_else(|| "https://api.github.com".into());

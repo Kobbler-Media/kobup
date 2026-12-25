@@ -227,6 +227,11 @@ async fn access_for(state: &AppState, token: &str) -> Result<Option<Access>, sql
     Ok(ci.map(|project| project.map_or(Access::All, Access::Project)))
 }
 
+fn internal_error(what: &str, error: &dyn std::fmt::Display) -> Response {
+    tracing::error!(%error, "{what}");
+    (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
+}
+
 // ---------------------------------------------------------------------------
 // Token extraction helpers
 // ---------------------------------------------------------------------------

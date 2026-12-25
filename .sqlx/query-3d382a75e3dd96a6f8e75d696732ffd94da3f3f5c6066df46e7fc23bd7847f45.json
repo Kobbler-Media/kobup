@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE releases SET release_notes = ? WHERE id = ? AND release_notes IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3d382a75e3dd96a6f8e75d696732ffd94da3f3f5c6066df46e7fc23bd7847f45"
+}

@@ -113,7 +113,8 @@ pub async fn get_latest_published(
 }
 
 /// Returns releases to prune: those beyond the `keep` newest per project+channel, except any a
-/// live share link was made for.
+/// live share link was made for, or fetched from GitHub so recently that a device may still be
+/// downloading it.
 pub async fn list_for_pruning(
     pool: &DbPool,
     project_id: &str,
@@ -124,7 +125,8 @@ pub async fn list_for_pruning(
         Release,
         "SELECT id, project_id, channel_id, version_code, version_name, release_notes, source_type, source_ref, published_at, created_at FROM releases \
          WHERE id IN (SELECT id FROM releases WHERE project_id = ? AND channel_id = ? ORDER BY version_code DESC LIMIT -1 OFFSET ?) \
-         AND id NOT IN (SELECT release_id FROM share_links WHERE release_id IS NOT NULL AND (expires_at IS NULL OR expires_at > datetime('now')))",
+         AND id NOT IN (SELECT release_id FROM share_links WHERE release_id IS NOT NULL AND (expires_at IS NULL OR expires_at > datetime('now'))) \
+         AND NOT (source_type = 'github' AND created_at > datetime('now', '-1 day'))",
         project_id,
         channel_id,
         keep,
@@ -132,6 +134,27 @@ pub async fn list_for_pruning(
     .fetch_all(pool)
     .await?;
     Ok(rows)
+}
+
+pub async fn list_published(pool: &DbPool, channel_id: &str) -> super::Result<Vec<Release>> {
+    sqlx::query_as!(
+        Release,
+        "SELECT id, project_id, channel_id, version_code, version_name, release_notes, source_type, source_ref, published_at, created_at FROM releases WHERE channel_id = ? AND published_at IS NOT NULL ORDER BY version_code DESC",
+        channel_id,
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn fill_notes(pool: &DbPool, id: &str, notes: &str) -> super::Result<()> {
+    sqlx::query!(
+        "UPDATE releases SET release_notes = ? WHERE id = ? AND release_notes IS NULL",
+        notes,
+        id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 pub async fn get_published_version(

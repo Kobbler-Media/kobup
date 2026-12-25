@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, project_id, channel_id, version_code, version_name, release_notes, source_type, source_ref, published_at, created_at FROM releases WHERE id IN (SELECT id FROM releases WHERE project_id = ? AND channel_id = ? ORDER BY version_code DESC LIMIT -1 OFFSET ?) AND id NOT IN (SELECT release_id FROM share_links WHERE release_id IS NOT NULL AND (expires_at IS NULL OR expires_at > datetime('now'))) AND NOT (source_type = 'github' AND created_at > datetime('now', '-1 day'))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "project_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "name": "channel_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "name": "version_code",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "version_code"
+          }
+        }
+      },
+      {
+        "name": "version_name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "version_name"
+          }
+        }
+      },
+      {
+        "name": "release_notes",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "release_notes"
+          }
+        }
+      },
+      {
+        "name": "source_type",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "source_type"
+          }
+        }
+      },
+      {
+        "name": "source_ref",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "source_ref"
+          }
+        }
+      },
+      {
+        "name": "published_at",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "releases",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "53ab2128fc70137d3e826591a5c1e8fcf5c2366fa0c36807527a40508a6216a5"
+}

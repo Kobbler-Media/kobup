@@ -7,8 +7,11 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::repositories::{self, projects::Project};
-use crate::routes::Access;
+use crate::repositories::channels::{self, Channel};
+use crate::repositories::projects::{self, Project};
+use crate::repositories::releases::{self, Release};
+use crate::repositories::{artifacts, dex_metadata, guests};
+use crate::routes::{Access, internal_error};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +23,7 @@ pub struct LatestQuery {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct LatestResponse {
+pub struct LatestResponse {
     project_slug: String,
     version_name: String,
     version_code: i64,
@@ -48,7 +51,7 @@ pub async fn latest_by_slug(
     Path(slug): Path<String>,
     Query(params): Query<LatestQuery>,
 ) -> Response {
-    match repositories::projects::get_by_slug(&state.pool, &slug).await {
+    match projects::get_by_slug(&state.pool, &slug).await {
         Ok(Some(project)) => latest(&state, project, access, params).await,
         Ok(None) => (StatusCode::NOT_FOUND, "project not found").into_response(),
         Err(e) => {
@@ -64,7 +67,7 @@ pub async fn latest_by_package(
     Path(package_name): Path<String>,
     Query(params): Query<LatestQuery>,
 ) -> Response {
-    match repositories::projects::get_by_package_name(&state.pool, &package_name).await {
+    match projects::get_by_package_name(&state.pool, &package_name).await {
         Ok(Some(project)) => latest(&state, project, access, params).await,
         Ok(None) => (StatusCode::NOT_FOUND, "package not found").into_response(),
         Err(e) => {
@@ -80,54 +83,64 @@ async fn latest(
     access: Access,
     params: LatestQuery,
 ) -> Response {
-    let shared = match &access {
-        Access::Guest(id) => match repositories::guests::apps(&state.pool, id).await {
-            Ok(apps) => apps.into_iter().find(|a| a.project_id == project.id),
-            Err(e) => {
-                tracing::error!(error = %e, "failed to list a guest's apps");
-                return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
-            }
-        },
+    let channel = match visible_channel(state, &project, &access, params.channel.clone()).await {
+        Ok(channel) => channel,
+        Err(resp) => return resp,
+    };
+    let release = match releases::get_latest_published(&state.pool, &project.id, &channel.id).await
+    {
+        Ok(Some(r)) => r,
+        Ok(None) => return (StatusCode::NOT_FOUND, "no published release").into_response(),
+        Err(e) => return internal_error("failed to get latest release", &e),
+    };
+    match download_for(state, project, release, &params).await {
+        Ok(download) => Json(download).into_response(),
+        Err(resp) => resp,
+    }
+}
+
+/// The channel this caller gets the project's releases from, if they may see it at all. Guests
+/// are held to the one their link is for.
+pub async fn visible_channel(
+    state: &AppState,
+    project: &Project,
+    access: &Access,
+    channel: Option<String>,
+) -> Result<Channel, Response> {
+    let shared = match access {
+        Access::Guest(id) => guests::apps(&state.pool, id)
+            .await
+            .map_err(|e| internal_error("failed to list a guest's apps", &e))?
+            .into_iter()
+            .find(|a| a.project_id == project.id),
         _ => None,
     };
-    let visible = match &access {
+    let visible = match access {
         Access::All => true,
         Access::Project(id) => project.is_public() || *id == project.id,
         Access::Guest(_) => project.is_public() || shared.is_some(),
         Access::Public => project.is_public(),
     };
     if !visible {
-        return (StatusCode::NOT_FOUND, "project not found").into_response();
+        return Err((StatusCode::NOT_FOUND, "project not found").into_response());
     }
-    let channel_name = shared
+    let name = shared
         .map(|app| app.channel)
-        .or(params.channel)
+        .or(channel)
         .unwrap_or_else(|| "stable".to_string());
+    channels::get_by_name(&state.pool, &project.id, &name)
+        .await
+        .map_err(|e| internal_error("failed to get channel", &e))?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "channel not found").into_response())
+}
 
-    let channels = match repositories::channels::list_by_project(&state.pool, &project.id).await {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::error!(error = %e, "failed to list channels");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
-        }
-    };
-
-    let Some(channel) = channels.iter().find(|c| c.name == channel_name) else {
-        return (StatusCode::NOT_FOUND, "channel not found").into_response();
-    };
-
-    let release =
-        match repositories::releases::get_latest_published(&state.pool, &project.id, &channel.id)
-            .await
-        {
-            Ok(Some(r)) => r,
-            Ok(None) => return (StatusCode::NOT_FOUND, "no published release").into_response(),
-            Err(e) => {
-                tracing::error!(error = %e, "failed to get latest release");
-                return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
-            }
-        };
-
+/// The release's best APK for the device asking.
+pub async fn download_for(
+    state: &AppState,
+    project: Project,
+    release: Release,
+    params: &LatestQuery,
+) -> Result<LatestResponse, Response> {
     let abis: Vec<String> = params
         .abis
         .as_deref()
@@ -136,39 +149,21 @@ async fn latest(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
-
-    let artifact = match repositories::artifacts::get_best_for_release(
-        &state.pool,
-        &release.id,
-        params.sdk_int,
-        &abis,
-    )
-    .await
-    {
-        Ok(Some(a)) => a,
-        Ok(None) => return (StatusCode::NOT_FOUND, "no compatible artifact").into_response(),
-        Err(e) => {
-            tracing::error!(error = %e, "failed to find artifact");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
-        }
-    };
+    let artifact = artifacts::get_best_for_release(&state.pool, &release.id, params.sdk_int, &abis)
+        .await
+        .map_err(|e| internal_error("failed to find artifact", &e))?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "no compatible artifact").into_response())?;
 
     // Without the device's API level there is no telling which profile format it reads.
     let dex_metadata = match params.sdk_int {
-        Some(sdk) => {
-            match repositories::dex_metadata::get_for_sdk(&state.pool, &artifact.id, sdk).await {
-                Ok(dm) => dm,
-                Err(e) => {
-                    tracing::error!(error = %e, "failed to look up dex metadata");
-                    return (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
-                }
-            }
-        }
+        Some(sdk) => dex_metadata::get_for_sdk(&state.pool, &artifact.id, sdk)
+            .await
+            .map_err(|e| internal_error("failed to look up dex metadata", &e))?,
         None => None,
     };
 
     let base_url = &state.config.base_url;
-    Json(LatestResponse {
+    Ok(LatestResponse {
         project_slug: project.slug,
         version_name: release.version_name,
         version_code: release.version_code,
@@ -188,5 +183,4 @@ async fn latest(
         min_sdk: artifact.min_sdk,
         reason: None,
     })
-    .into_response()
 }

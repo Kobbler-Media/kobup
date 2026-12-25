@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO github_releases (id, project_id, tag, notes, prerelease, published_at, assets_json) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (project_id, tag) DO UPDATE SET notes = excluded.notes, prerelease = excluded.prerelease, published_at = excluded.published_at, assets_json = excluded.assets_json",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "f805f6a4369af5bba46e774c30dfa10be0eaa584d752eae2b009d9f09e92f398"
+}

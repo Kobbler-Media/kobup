@@ -3,7 +3,7 @@ use kobup_service::{
     AppState, Config, auth,
     db::{connect, migrate},
     fcm::FcmClient,
-    github,
+    github::Github,
     passkeys::Passkeys,
     project_icons,
     rate_limit::RateLimiter,
@@ -87,6 +87,9 @@ async fn main() {
         warn!("Passkeys are off: KOBUP_BASE_URL has no domain name");
     }
 
+    let github = Github::new(pool.clone(), storage.clone(), config.clone());
+    github.clone().start_polling();
+
     let state = AppState {
         pool: pool.clone(),
         config: config.clone(),
@@ -95,10 +98,8 @@ async fn main() {
         login_limiter: Arc::new(RateLimiter::new(5, std::time::Duration::from_secs(60))),
         passkey_limiter: Arc::new(RateLimiter::new(30, std::time::Duration::from_secs(60))),
         passkeys,
+        github,
     };
-
-    // Start GitHub release polling background task
-    github::start_polling(pool.clone(), storage.clone(), config.clone());
 
     let (icon_pool, icon_storage) = (pool.clone(), storage.clone());
     tokio::spawn(async move { project_icons::backfill(&icon_pool, &icon_storage).await });

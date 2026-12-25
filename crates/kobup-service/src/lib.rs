@@ -15,6 +15,7 @@ pub mod repositories;
 pub mod retention;
 pub mod routes;
 pub mod storage;
+pub mod versions;
 
 pub use config::Config;
 pub use db::DbPool;
@@ -37,6 +38,7 @@ pub struct AppState {
     pub login_limiter: Arc<rate_limit::RateLimiter>,
     pub passkey_limiter: Arc<rate_limit::RateLimiter>,
     pub passkeys: Option<Arc<passkeys::Passkeys>>,
+    pub github: Arc<github::Github>,
 }
 
 pub fn create_router(state: AppState) -> Router {
@@ -189,10 +191,20 @@ pub fn create_router(state: AppState) -> Router {
             "/api/v1/admin/push-refresh",
             post(admin::push_refresh::push_refresh),
         )
-        // Admin github ingest
+        // Admin GitHub source
         .route(
             "/api/v1/admin/projects/{project_id}/ingest/github",
-            post(admin::github_ingest::configure),
+            get(admin::github::status)
+                .post(admin::github::link)
+                .delete(admin::github::unlink),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/ingest/github/sync",
+            post(admin::github::sync),
+        )
+        .route(
+            "/api/v1/admin/projects/{project_id}/ingest/github/versions/{id}/fetch",
+            post(admin::github::fetch),
         )
         // Public catalog
         .route("/api/v1/catalog", get(public::catalog::catalog))
@@ -200,6 +212,14 @@ pub fn create_router(state: AppState) -> Router {
         .route(
             "/api/v1/projects/{slug}/latest",
             get(public::latest::latest_by_slug),
+        )
+        .route(
+            "/api/v1/projects/{slug}/versions",
+            get(public::versions::list),
+        )
+        .route(
+            "/api/v1/projects/{slug}/versions/{id}",
+            get(public::versions::get),
         )
         .route(
             "/api/v1/packages/{package_name}/latest",

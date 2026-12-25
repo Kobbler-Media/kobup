@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id, project_id, tag, notes, prerelease as \"prerelease: bool\", published_at, assets_json, version_code FROM github_releases WHERE project_id = ? ORDER BY published_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "project_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "name": "tag",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "tag"
+          }
+        }
+      },
+      {
+        "name": "notes",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "name": "prerelease: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "prerelease"
+          }
+        }
+      },
+      {
+        "name": "published_at",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "name": "assets_json",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "assets_json"
+          }
+        }
+      },
+      {
+        "name": "version_code",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "github_releases",
+            "name": "version_code"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "2b2ab1e766717548bf6087e4fe0155fd9c147cced53b6909df367c65de75a9ae"
+}

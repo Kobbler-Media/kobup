@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE github_releases SET version_code = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8a0a92212b41c27ea3ae606ffbc779e0e1b26e8dd89d0f4352b2908d59328c71"
+}

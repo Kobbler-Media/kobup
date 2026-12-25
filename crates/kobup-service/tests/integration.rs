@@ -1,10 +1,15 @@
-use kobup_service::{AppState, Config, auth, db, rate_limit::RateLimiter, storage::LocalStorage};
+use kobup_service::{
+    AppState, Config, auth, db, github::Github, rate_limit::RateLimiter, storage::LocalStorage,
+};
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use sha2::Digest;
 use std::io::Write;
 use std::sync::Arc;
 use webauthn_authenticator_rs::{WebauthnAuthenticator, softpasskey::SoftPasskey};
+
+#[path = "integration/github.rs"]
+mod github;
 
 /// Build a minimal valid Android binary XML representing an AndroidManifest.xml
 /// with the given package name, version code, and version name.
@@ -358,14 +363,18 @@ async fn setup_with(
 
     let pool_handle = pool.clone();
     let passkeys = kobup_service::passkeys::Passkeys::new(&config).map(Arc::new);
+    let config = Arc::new(config);
+    let storage = Arc::new(storage);
+    let github = Github::new(pool.clone(), storage.clone(), config.clone());
     let state = AppState {
         pool,
-        config: Arc::new(config),
-        storage: Arc::new(storage),
+        config,
+        storage,
         fcm: None,
         login_limiter: Arc::new(RateLimiter::new(5, std::time::Duration::from_secs(60))),
         passkey_limiter: Arc::new(RateLimiter::new(30, std::time::Duration::from_secs(60))),
         passkeys,
+        github,
     };
 
     let app = kobup_service::create_router(state);
@@ -2167,114 +2176,6 @@ async fn test_split_apks_must_agree() {
             latest.status(),
             StatusCode::NOT_FOUND,
             "{slug}: nothing stored"
-        );
-    }
-}
-
-#[tokio::test]
-async fn test_github_split_assets_ingest_as_one_release() {
-    let apks: Vec<(&str, Vec<u8>)> = vec![
-        (
-            "app-arm64-v8a.apk",
-            create_test_apk_with_abis("com.test.gh", 5, "5.0", &["arm64-v8a"]),
-        ),
-        (
-            "app-x86_64.apk",
-            create_test_apk_with_abis("com.test.gh", 5, "5.0", &["x86_64"]),
-        ),
-    ];
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind github");
-    let gh_url = format!("http://{}", listener.local_addr().unwrap());
-    let assets: Vec<Value> = apks
-        .iter()
-        .map(|(name, _)| json!({"name": name, "browser_download_url": format!("{gh_url}/dl/{name}")}))
-        .collect();
-    let served = Arc::new(apks.clone());
-    let gh =
-        axum::Router::new()
-            .route(
-                "/repos/acme/app/releases/latest",
-                axum::routing::get(move || {
-                    let assets = assets.clone();
-                    async move {
-                        axum::Json(json!({"tag_name": "v5", "body": "notes", "assets": assets}))
-                    }
-                }),
-            )
-            .route(
-                "/dl/{name}",
-                axum::routing::get(
-                    move |axum::extract::Path(name): axum::extract::Path<String>| {
-                        let served = served.clone();
-                        async move {
-                            served
-                                .iter()
-                                .find(|(n, _)| *n == name)
-                                .map(|(_, b)| b.clone())
-                                .unwrap_or_default()
-                        }
-                    },
-                ),
-            );
-    tokio::spawn(async move { axum::serve(listener, gh).await.ok() });
-
-    let (client, base_url, token, pool, root) =
-        setup_with(|c| c.github_api_url = gh_url.clone()).await;
-    let project = create_project(&client, &base_url, &token, "gh-split", "GH Split").await;
-    let project_id = project["id"].as_str().unwrap();
-    let resp = client
-        .post(format!(
-            "{base_url}/api/v1/admin/projects/{project_id}/ingest/github"
-        ))
-        .bearer_auth(&token)
-        .json(&json!({"owner": "acme", "repo": "app"}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-
-    let project = kobup_service::repositories::projects::get_by_id(&pool, project_id)
-        .await
-        .unwrap()
-        .unwrap();
-    let storage = LocalStorage::new(&root);
-    let mut config = Config::from_env();
-    config.github_api_url = gh_url.clone();
-    for _ in 0..2 {
-        kobup_service::github::poll_project(&pool, &storage, &config, &project)
-            .await
-            .expect("poll");
-    }
-
-    let releases: Value = client
-        .get(format!(
-            "{base_url}/api/v1/admin/projects/{project_id}/releases"
-        ))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    let releases = releases.as_array().unwrap();
-    assert_eq!(
-        releases.len(),
-        1,
-        "one release, re-polling adds nothing: {releases:?}"
-    );
-    assert_eq!(releases[0]["versionName"], "v5");
-    assert_eq!(releases[0]["artifacts"].as_array().unwrap().len(), 2);
-
-    for (abis, expected) in [
-        ("arm64-v8a", "app-arm64-v8a.apk"),
-        ("x86_64", "app-x86_64.apk"),
-    ] {
-        assert_eq!(
-            latest_file_name_no_dm(&client, &base_url, "gh-split", abis).await,
-            expected
         );
     }
 }
