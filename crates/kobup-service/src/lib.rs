@@ -224,6 +224,10 @@ pub fn create_router(state: AppState) -> Router {
             get(public::latest::latest_by_slug),
         )
         .route(
+            "/api/v1/projects/{slug}/latest/download",
+            get(public::latest::download_by_slug),
+        )
+        .route(
             "/api/v1/projects/{slug}/versions",
             get(public::versions::list),
         )

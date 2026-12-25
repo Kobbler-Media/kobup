@@ -11,6 +11,7 @@ use crate::repositories::channels::{self, Channel};
 use crate::repositories::projects::{self, Project};
 use crate::repositories::releases::{self, Release};
 use crate::repositories::{artifacts, dex_metadata, guests};
+use crate::routes::public::download;
 use crate::routes::{Access, internal_error};
 
 #[derive(Deserialize)]
@@ -51,13 +52,19 @@ pub async fn latest_by_slug(
     Path(slug): Path<String>,
     Query(params): Query<LatestQuery>,
 ) -> Response {
-    match projects::get_by_slug(&state.pool, &slug).await {
-        Ok(Some(project)) => latest(&state, project, access, params).await,
-        Ok(None) => (StatusCode::NOT_FOUND, "project not found").into_response(),
-        Err(e) => {
-            tracing::error!(error = %e, "failed to get project");
-            (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
-        }
+    respond(latest_of_slug(&state, &slug, access, params).await)
+}
+
+/// The latest APK itself, for whoever has only an address to type or follow.
+pub async fn download_by_slug(
+    State(state): State<AppState>,
+    access: Access,
+    Path(slug): Path<String>,
+    Query(params): Query<LatestQuery>,
+) -> Response {
+    match latest_of_slug(&state, &slug, access, params).await {
+        Ok(latest) => download::download(State(state), Path(latest.artifact_id)).await,
+        Err(resp) => resp,
     }
 }
 
@@ -68,13 +75,30 @@ pub async fn latest_by_package(
     Query(params): Query<LatestQuery>,
 ) -> Response {
     match projects::get_by_package_name(&state.pool, &package_name).await {
-        Ok(Some(project)) => latest(&state, project, access, params).await,
+        Ok(Some(project)) => respond(latest(&state, project, access, params).await),
         Ok(None) => (StatusCode::NOT_FOUND, "package not found").into_response(),
-        Err(e) => {
-            tracing::error!(error = %e, "failed to find project by package_name");
-            (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
-        }
+        Err(e) => internal_error("failed to find project by package_name", &e),
     }
+}
+
+fn respond(latest: Result<LatestResponse, Response>) -> Response {
+    match latest {
+        Ok(latest) => Json(latest).into_response(),
+        Err(resp) => resp,
+    }
+}
+
+async fn latest_of_slug(
+    state: &AppState,
+    slug: &str,
+    access: Access,
+    params: LatestQuery,
+) -> Result<LatestResponse, Response> {
+    let project = projects::get_by_slug(&state.pool, slug)
+        .await
+        .map_err(|e| internal_error("failed to get project", &e))?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "project not found").into_response())?;
+    latest(state, project, access, params).await
 }
 
 async fn latest(
@@ -82,21 +106,13 @@ async fn latest(
     project: Project,
     access: Access,
     params: LatestQuery,
-) -> Response {
-    let channel = match visible_channel(state, &project, &access, params.channel.clone()).await {
-        Ok(channel) => channel,
-        Err(resp) => return resp,
-    };
-    let release = match releases::get_latest_published(&state.pool, &project.id, &channel.id).await
-    {
-        Ok(Some(r)) => r,
-        Ok(None) => return (StatusCode::NOT_FOUND, "no published release").into_response(),
-        Err(e) => return internal_error("failed to get latest release", &e),
-    };
-    match download_for(state, project, release, &params).await {
-        Ok(download) => Json(download).into_response(),
-        Err(resp) => resp,
-    }
+) -> Result<LatestResponse, Response> {
+    let channel = visible_channel(state, &project, &access, params.channel.clone()).await?;
+    let release = releases::get_latest_published(&state.pool, &project.id, &channel.id)
+        .await
+        .map_err(|e| internal_error("failed to get latest release", &e))?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "no published release").into_response())?;
+    download_for(state, project, release, &params).await
 }
 
 /// The channel this caller gets the project's releases from, if they may see it at all. Guests

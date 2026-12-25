@@ -37,4 +37,17 @@
   versionName={release?.versionName}
   downloads={release ? [{ url: release.downloadUrl, sizeBytes: release.sizeBytes }] : []}
   qrUrl={page.url.href}
-/>
+>
+  <p class="tv">
+    On a TV, open <strong>{page.url.host}/tv</strong> in the Downloader app. With Kobup on your phone,
+    Settings → Set up a TV does it for you.
+  </p>
+</DownloadCard>
+
+<style>
+  .tv {
+    margin: 20px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+</style>

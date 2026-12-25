@@ -1701,6 +1701,53 @@ async fn test_latest_by_slug() {
     assert!(body["sha256"].is_string());
 }
 
+#[tokio::test]
+async fn test_latest_apk_has_a_fixed_address() {
+    let (client, base_url, token) = setup().await;
+    let project = create_project(&client, &base_url, &token, "fixed", "Fixed").await;
+    let project_id = project["id"].as_str().unwrap();
+    let url = format!("{base_url}/api/v1/projects/fixed/latest/download");
+
+    let empty = client.get(&url).send().await.expect("no release");
+    assert_eq!(empty.status(), StatusCode::NOT_FOUND);
+
+    for version in [1, 2] {
+        let apk = create_test_apk("com.test.fixed", version, &format!("{version}.0"));
+        let uploaded = upload_apk(&client, &base_url, &token, project_id, apk.clone()).await;
+        let release_id = uploaded["release"]["id"].as_str().unwrap();
+        client
+            .post(format!(
+                "{base_url}/api/v1/admin/releases/{release_id}/publish"
+            ))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .expect("publish")
+            .error_for_status()
+            .expect("published");
+
+        let served = client.get(&url).send().await.expect("latest apk");
+        assert_eq!(served.status(), StatusCode::OK);
+        assert_eq!(
+            served.headers()["content-type"],
+            "application/vnd.android.package-archive"
+        );
+        assert_eq!(served.bytes().await.unwrap(), apk);
+    }
+
+    client
+        .patch(format!("{base_url}/api/v1/admin/projects/{project_id}"))
+        .bearer_auth(&token)
+        .json(&json!({ "visibility": "private" }))
+        .send()
+        .await
+        .expect("make private")
+        .error_for_status()
+        .expect("private");
+    let private = client.get(&url).send().await.expect("private");
+    assert_eq!(private.status(), StatusCode::NOT_FOUND);
+}
+
 // ---------------------------------------------------------------------------
 // Delete release
 // ---------------------------------------------------------------------------
