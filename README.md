@@ -57,6 +57,8 @@ The admin user is created on first boot from `ADMIN_EMAIL` / `ADMIN_BOOTSTRAP_PA
    ```
 4. **Pair a device**: install the Kobup Android app, which displays a 6-digit PIN. Enter that PIN in the web UI. The device then pulls the catalog and installs updates; FCM push (if configured) makes it immediate rather than on the next poll.
 
+   On a TV there are two ways to get the app installed without a cable. With Kobup on your phone, **Settings → Set up a TV** walks an Android or Google TV on the same network through it, wired or Wi-Fi and without developer options. Otherwise, install Downloader from the TV's app store and enter `<your server>/tv`, which is always the current Kobup APK.
+
 ## Releases from GitHub
 
 Link a project to a GitHub repository (**New project**, or **GitHub** on the project's page) and Kobup publishes the repository's latest release whenever it changes. Every earlier release with an APK is listed too: on the device, **All versions** on an app's page shows each changelog and installs any of them. The server only downloads an older version's APKs when a device first asks for it, and prunes them again with the usual retention.
@@ -198,7 +200,7 @@ Tokens are SHA-256 hashed before storage. The admin session cookie is `kobup_ses
 
 ## API overview
 
-**Public (no auth)** — `GET /health`, `GET /api/v1/catalog`, `GET /api/v1/projects/{slug}/latest`, `GET /api/v1/projects/{id}/icon`, `GET /api/v1/packages/{package}/latest`, `GET /api/v1/artifacts/{id}/download`, `GET /api/v1/artifacts/{id}/dm/{minApi}`, `GET /api/v1/share/{token}`, `POST /api/v1/share/{token}/join`, `POST /api/v1/admin/login/passkey/{start,finish}`, `POST /api/v1/devices/register`
+**Public (no auth)** — `GET /health`, `GET /api/v1/catalog`, `GET /api/v1/projects/{slug}/latest`, `GET /api/v1/projects/{slug}/latest/download`, `GET /api/v1/projects/{id}/icon`, `GET /api/v1/packages/{package}/latest`, `GET /api/v1/artifacts/{id}/download`, `GET /api/v1/artifacts/{id}/dm/{minApi}`, `GET /api/v1/share/{token}`, `POST /api/v1/share/{token}/join`, `POST /api/v1/admin/login/passkey/{start,finish}`, `POST /api/v1/devices/register`
 
 **Admin (bearer token or session cookie)** — `POST /api/v1/admin/login`, `GET/POST /api/v1/admin/projects`, `POST /api/v1/admin/projects/{id}/upload`, `POST/DELETE /api/v1/admin/projects/{id}/icon`, `GET/POST /api/v1/admin/projects/{id}/share-links`, `DELETE /api/v1/admin/share-links/{id}`, `GET /api/v1/admin/devices`, `DELETE /api/v1/admin/devices/{id}`, `GET /api/v1/admin/passkeys`, `POST /api/v1/admin/releases/{id}/publish`, `POST /api/v1/admin/push-refresh`
 

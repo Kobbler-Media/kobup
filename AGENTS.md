@@ -78,6 +78,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - The Google Services plugin is applied only if `google-services.json` exists, so builds work without FCM
 - Release signing reads `KOBUP_KEYSTORE_PASSWORD` / `KOBUP_KEY_PASSWORD` from `.env` (and `KOBUP_KEYSTORE_PATH` from the environment)
 - Android refuses downgrades, so going back to an older version uninstalls first (after downloading). `VersionHistory` then holds the app: no automatic update until the user updates it
+- Set up a TV (`service/tv/`) speaks the Android TV Remote protocol v2, only to pair and open links: Downloader's store page, then a `downloader://` link to `/api/v1/projects/kobup/latest/download` (which nginx also serves as `/tv`). A TV forgets a paired phone when another with the same certificate subject pairs
 - SDK uses ContentProvider IPC (`com.kobup.app.provider`) for `getUpdateStatus()`
 - Intent-based IPC for `openKobup()` (`com.kobup.action.OPEN_APP`)
 - All SDK methods are safe when Kobup is not installed
