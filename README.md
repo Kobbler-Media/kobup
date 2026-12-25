@@ -65,6 +65,10 @@ Android refuses to install an older version over a newer one, so going back unin
 
 Apps that are uploaded instead have the same list and changelogs, for as many releases as the server keeps.
 
+## Inviting people
+
+**Users → Invites** makes a link that one person can sign up with, once. Their account only sees the apps you chose, on every device they pair, and you can change which apps those are later. To hand out a single app without an account, use a share link on the project's page instead.
+
 ## Local development
 
 ### API

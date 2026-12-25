@@ -34,6 +34,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - Project icons are rendered from the APK's launcher icon (`src/apk_icon/`) on upload and publish, unless an admin uploaded one (`projects.icon_custom`)
 - Share links (`/share/{token}` in the web UI) give one project without a login: a single release (`release_id` set, kept by retention while the link lives) or a channel's latest. The latter can also be opened in Kobup (`kobup://share/{token}?server=`), which joins as a guest
 - `src/versions.rs` is the one list of installable versions: releases stored here plus those only in the GitHub index, whose APKs are fetched when a device first asks and pruned again by retention. A release uploaded another way is matched to its tag by version
+- Invites (`/invite/{token}`) work once and create a `limited` viewer, who sees only the projects in `user_projects`: `Access::Projects` on the public routes, `SessionUser::project` on the admin ones
 - Private projects (`projects.visibility`) are only in the catalog and `latest` for paired devices, CI and guests they were shared with. The `kobup` project has to stay public
 - Removing a device revokes the sign-in recorded on it at register or heartbeat
 - PIN login is delegated to an external PIN broker (default `https://pin.biboop.com`, override with `KOBUP_PIN_SERVICE_URL` / `-PpinServiceUrl`), namespace `kobup`
@@ -46,7 +47,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 ## Auth scopes
 
 - `session` — web password or passkey login, 30-day expiry; what it can do depends on the user's role:
-  `admin` (everything) or `viewer` (browse projects/releases, PIN-authorise their own devices)
+  `admin` (everything) or `viewer` (browse projects/releases, only their own if limited, and PIN-authorise their own devices)
 - `device` — PIN flow, 365-day expiry renewed at each heartbeat, read-only (catalog/download/register), plus managing share links when an admin approved it
 - guest — a device that joined by share link (`guests` table, no user). Its catalog is the projects of its live links, on the links' channels, plus Kobup itself
 - `ci` — PIN flow or admin-created API token, 90-day expiry, write (create projects unless project-scoped, upload/publish/push-refresh)
