@@ -31,6 +31,7 @@ import com.kobup.app.ui.screens.JoinScreen
 import com.kobup.app.ui.screens.SettingsScreen
 import com.kobup.app.ui.screens.SetupScreen
 import com.kobup.app.ui.screens.ShareScreen
+import com.kobup.app.ui.screens.TvSetupScreen
 import com.kobup.app.ui.screens.VersionsScreen
 import com.kobup.app.ui.theme.KobupTheme
 import kotlinx.coroutines.flow.first
@@ -180,10 +181,15 @@ private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
             )
         }
 
+        composable("tv") {
+            TvSetupScreen(onDone = { navController.popBackStack() })
+        }
+
         composable("settings") {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onShareLink = ::openShareLink,
+                onSetUpTv = { navController.navigate("tv") },
                 onLogout = {
                     navController.navigate("setup") {
                         popUpTo(0) { inclusive = true }
