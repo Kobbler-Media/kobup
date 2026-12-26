@@ -2418,6 +2418,44 @@ async fn test_viewer_can_read_but_not_write() {
 }
 
 #[tokio::test]
+async fn test_a_mistyped_pin_is_reported_as_one() {
+    let relay = axum::Router::new().route(
+        "/pin/kobup/{pin}",
+        axum::routing::put(
+            |axum::extract::Path(pin): axum::extract::Path<String>| async move {
+                match pin.as_str() {
+                    "SHORT" => StatusCode::BAD_REQUEST,
+                    "UNKNOWN123" => StatusCode::NOT_FOUND,
+                    _ => StatusCode::CONFLICT,
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind relay");
+    let relay_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, relay).await.ok() });
+    let (client, base_url, admin, _pool, _root) =
+        setup_with(|c| c.pin_service_url = relay_url).await;
+
+    for (pin, expected) in [
+        ("short", StatusCode::NOT_FOUND),
+        ("unknown123", StatusCode::NOT_FOUND),
+        ("used123456", StatusCode::CONFLICT),
+    ] {
+        let resp = client
+            .post(format!("{base_url}/api/v1/admin/pin-login/device"))
+            .bearer_auth(&admin)
+            .json(&json!({"pin": pin, "api_url": "https://updates.example"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), expected, "{pin}");
+    }
+}
+
+#[tokio::test]
 async fn test_viewer_can_authorise_their_own_device() {
     let received: Arc<std::sync::Mutex<Option<Value>>> = Default::default();
     let sink = received.clone();

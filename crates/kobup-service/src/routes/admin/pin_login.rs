@@ -75,7 +75,13 @@ async fn do_pin_login(
         Ok(resp) if resp.status() == reqwest::StatusCode::ACCEPTED => {
             StatusCode::NO_CONTENT.into_response()
         }
-        Ok(resp) if resp.status() == reqwest::StatusCode::NOT_FOUND => {
+        // The service answers 400 to anything that isn't the length of its PINs.
+        Ok(resp)
+            if matches!(
+                resp.status(),
+                reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::BAD_REQUEST
+            ) =>
+        {
             (StatusCode::NOT_FOUND, "PIN not found or expired").into_response()
         }
         Ok(resp) if resp.status() == reqwest::StatusCode::CONFLICT => (
