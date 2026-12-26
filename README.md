@@ -57,7 +57,15 @@ The admin user is created on first boot from `ADMIN_EMAIL` / `ADMIN_BOOTSTRAP_PA
    ```
 4. **Pair a device**: install the Kobup Android app, which displays a 6-digit PIN. Enter that PIN in the web UI. The device then pulls the catalog and installs updates; FCM push (if configured) makes it immediate rather than on the next poll.
 
-   On a TV there are two ways to get the app installed without a cable. With Kobup on your phone, **Settings → Set up a TV** walks an Android or Google TV on the same network through it, wired or Wi-Fi and without developer options. Otherwise, install Downloader from the TV's app store and enter `<your server>/tv`, which is always the current Kobup APK.
+   For a TV, use **Settings → Set up a TV** in Kobup on your phone. It finds the TVs on the network, puts Kobup on the one you pick and signs it in, with a choice of ways to get there:
+
+   | Way | Turn on first | Network |
+   |-----|---------------|---------|
+   | Downloader app | Nothing | Cable or Wi-Fi |
+   | USB debugging (network ADB) | Developer options, USB debugging. Fire TV, Google TV Streamer and others that open port 5555 | Cable or Wi-Fi |
+   | Wireless debugging | Developer options, Wireless debugging. Android 11+ | Wi-Fi |
+
+   Without a phone, install Downloader from the TV's app store and enter `<your server>/tv`, which is always the current Kobup APK. A device that shows a PIN can also be signed in from the phone app, with **Settings → Sign in a device**.
 
 ## Releases from GitHub
 
@@ -181,7 +189,7 @@ kobup doctor                     Validate local config and credentials
 | Scope | How you get it | Expiry | Can do |
 |---|---|---|---|
 | `admin` | Password or passkey login in the web UI | 30 days | Everything |
-| `device` | PIN pairing from the Android app | 365 days | Read catalog, download, register |
+| `device` | PIN pairing from the Android app | 365 days | Read catalog, download, register, sign in further devices as the same user |
 | `ci` | PIN flow or an admin-created API token | 90 days | Create projects (unless scoped to one), upload, publish, push-refresh |
 
 Tokens are SHA-256 hashed before storage. The admin session cookie is `kobup_session` (HttpOnly, SameSite=Lax). Login is rate-limited to 5 attempts per minute per IP.

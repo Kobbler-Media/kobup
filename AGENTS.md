@@ -27,7 +27,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - Use `sqlx::query!` / `query_as!` / `query_scalar!` macros (compile-time checked)
 - After changing any SQL, run `make sqlx-prepare` to regenerate the `.sqlx/` cache
 - Dynamic SQL (catalog search, project update) uses runtime `sqlx::query()` — these are the exceptions
-- Auth extractors in `routes/mod.rs`: `SessionUser` (any web user), `AuthUser` (admin role), `CiAuth` (CI), `ShareAuth` (admin session or an admin's device), `Access` (public routes: what the caller may see; a bearer token that no longer works is a 401, never anonymous)
+- Auth extractors in `routes/mod.rs`: `SessionUser` (any web user), `AuthUser` (admin role), `CiAuth` (CI), `ShareAuth` (admin session or an admin's device), `DeviceOwner` (any session or paired device, to sign another device in as the same user), `Access` (public routes: what the caller may see; a bearer token that no longer works is a 401, never anonymous)
 - Tokens SHA-256 hashed before storage, never stored plaintext
 - Session cookie: `kobup_session` (HttpOnly, SameSite=Lax)
 - Passkeys (`src/passkeys.rs`, webauthn-rs) sign in to a normal `session`. The relying party is the first of `KOBUP_WEB_ORIGINS`, else `KOBUP_BASE_URL`; without a domain name there they are off
@@ -48,7 +48,7 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 
 - `session` — web password or passkey login, 30-day expiry; what it can do depends on the user's role:
   `admin` (everything) or `viewer` (browse projects/releases, only their own if limited, and PIN-authorise their own devices)
-- `device` — PIN flow, 365-day expiry renewed at each heartbeat, read-only (catalog/download/register), plus managing share links when an admin approved it
+- `device` — PIN flow, 365-day expiry renewed at each heartbeat, read-only (catalog/download/register), plus signing in further devices as the same user, and managing share links when an admin approved it
 - guest — a device that joined by share link (`guests` table, no user). Its catalog is the projects of its live links, on the links' channels, plus Kobup itself
 - `ci` — PIN flow or admin-created API token, 90-day expiry, write (create projects unless project-scoped, upload/publish/push-refresh)
 
@@ -78,7 +78,8 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - The Google Services plugin is applied only if `google-services.json` exists, so builds work without FCM
 - Release signing reads `KOBUP_KEYSTORE_PASSWORD` / `KOBUP_KEY_PASSWORD` from `.env` (and `KOBUP_KEYSTORE_PATH` from the environment)
 - Android refuses downgrades, so going back to an older version uninstalls first (after downloading). `VersionHistory` then holds the app: no automatic update until the user updates it
-- Set up a TV (`service/tv/`) speaks the Android TV Remote protocol v2, only to pair and open links: Downloader's store page, then a `downloader://` link to `/api/v1/projects/kobup/latest/download` (which nginx also serves as `/tv`). A TV forgets a paired phone when another with the same certificate subject pairs
+- Set up a TV (`service/tv/`) has two transports. `TvRemote`/`TvPairing` speak the Android TV Remote protocol v2, only to pair and open links: Downloader's store page, then a `downloader://` link to `/api/v1/projects/kobup/latest/download` (which nginx also serves as `/tv`). `TvAdb` (Kadb) installs over port 5555 or wireless debugging. A TV forgets a paired remote when another with the same certificate subject pairs
+- The phone signs the TV in by approving a PIN itself and opening `kobup://pair/{pin}?server=` there, which Kobup only follows after asking, and only when not set up yet
 - SDK uses ContentProvider IPC (`com.kobup.app.provider`) for `getUpdateStatus()`
 - Intent-based IPC for `openKobup()` (`com.kobup.action.OPEN_APP`)
 - All SDK methods are safe when Kobup is not installed
