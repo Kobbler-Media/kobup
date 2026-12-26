@@ -1,6 +1,7 @@
 package com.kobup.app.data.api
 
 import com.kobup.app.data.model.AppVersion
+import com.kobup.app.data.model.ApproveDeviceRequest
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.model.CreateShareLinkRequest
 import com.kobup.app.data.model.CreatedShareLink
@@ -36,6 +37,13 @@ interface KobupApi {
         @Query("sdkInt") sdkInt: Int? = null,
         @Query("abis") abis: String? = null,
     ): LatestBySlugResponse
+
+    @Streaming
+    @GET("api/v1/projects/{slug}/latest/download")
+    suspend fun downloadLatest(@Path("slug") slug: String): ResponseBody
+
+    @POST("api/v1/admin/pin-login/device")
+    suspend fun approveDevice(@Body request: ApproveDeviceRequest): Response<Unit>
 
     @GET("api/v1/projects/{slug}/versions")
     suspend fun getVersions(

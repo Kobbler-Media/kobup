@@ -36,6 +36,11 @@ android {
         buildConfigField("String", "PIN_NAMESPACE", "\"kobup\"")
     }
 
+    packaging {
+        // Each BouncyCastle jar brings its own copy.
+        resources.excludes += listOf("META-INF/LICENSE.md", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -101,6 +106,8 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
+
+    implementation("com.flyfishxu:kadb:2.1.5")
 
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.3.0")

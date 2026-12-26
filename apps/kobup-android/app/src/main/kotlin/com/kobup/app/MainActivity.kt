@@ -21,11 +21,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.kobup.app.data.PairLink
 import com.kobup.app.data.ShareLinkRef
 import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.repository.AppRepository
 import com.kobup.app.ui.screens.AppDetailScreen
+import com.kobup.app.ui.screens.ApproveDeviceScreen
 import com.kobup.app.ui.screens.CatalogScreen
 import com.kobup.app.ui.screens.JoinScreen
 import com.kobup.app.ui.screens.SettingsScreen
@@ -53,6 +55,7 @@ class MainActivity : ComponentActivity() {
                 KobupNavHost(
                     openPackage = intent.getStringExtra(EXTRA_OPEN_PACKAGE),
                     shareLink = intent.dataString?.let(ShareLinkRef::parse),
+                    pairLink = intent.dataString?.let(PairLink::parse),
                 )
             }
         }
@@ -60,7 +63,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
+private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?, pairLink: PairLink?) {
     val context = LocalContext.current
     val prefs = remember { PrefsManager(context) }
     val isSetupDone by prefs.isSetupDone.collectAsState(initial = null)
@@ -114,6 +117,7 @@ private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
         composable("setup") {
             SetupScreen(
                 isTv = isTv,
+                pairLink = pairLink,
                 onSetupComplete = {
                     navController.navigate("catalog") {
                         popUpTo("setup") { inclusive = true }
@@ -182,7 +186,14 @@ private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
         }
 
         composable("tv") {
-            TvSetupScreen(onDone = { navController.popBackStack() })
+            TvSetupScreen(
+                onDone = { navController.popBackStack() },
+                onEnterPin = { navController.navigate("approve") },
+            )
+        }
+
+        composable("approve") {
+            ApproveDeviceScreen(onBack = { navController.popBackStack() })
         }
 
         composable("settings") {
@@ -190,6 +201,7 @@ private fun KobupNavHost(openPackage: String?, shareLink: ShareLinkRef?) {
                 onBack = { navController.popBackStack() },
                 onShareLink = ::openShareLink,
                 onSetUpTv = { navController.navigate("tv") },
+                onApproveDevice = { navController.navigate("approve") },
                 onLogout = {
                     navController.navigate("setup") {
                         popUpTo(0) { inclusive = true }

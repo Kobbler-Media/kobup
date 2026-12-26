@@ -11,6 +11,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Kadb's pairing code comes from here, and nothing else may.
+        maven("https://jitpack.io") {
+            content { includeGroup("com.github.Flyfish233") }
+        }
     }
 }
 

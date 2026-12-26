@@ -14,63 +14,63 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import kotlin.coroutines.resume
 
-private const val SERVICE_TYPE = "_androidtvremote2._tcp"
-
-data class Tv(val name: String, val address: InetAddress)
-
-/** The Android TVs on this network, as they come and go. */
+/** The Android TVs on this network and what they offer, as that changes. */
 fun discoverTvs(context: Context): Flow<List<Tv>> = callbackFlow {
     val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
-    val found = Channel<NsdServiceInfo>(Channel.UNLIMITED)
-    val tvs = sortedMapOf<String, Tv>()
+    val announced = Channel<Pair<TvService, NsdServiceInfo>>(Channel.UNLIMITED)
+    val found = mutableMapOf<Pair<TvService, String>, FoundService>()
 
     fun change(update: () -> Unit) {
-        val snapshot = synchronized(tvs) {
+        val tvs = synchronized(found) {
             update()
-            tvs.values.toList()
+            tvsAmong(found.values)
         }
-        trySend(snapshot)
-    }
-
-    val listener = object : NsdManager.DiscoveryListener {
-        override fun onServiceFound(service: NsdServiceInfo) {
-            found.trySend(service)
-        }
-
-        override fun onServiceLost(service: NsdServiceInfo) = change { tvs.remove(service.serviceName) }
-
-        override fun onStartDiscoveryFailed(type: String, error: Int) {
-            close(TvException("Couldn't look for TVs"))
-        }
-
-        override fun onDiscoveryStarted(type: String) = Unit
-        override fun onDiscoveryStopped(type: String) = Unit
-        override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
+        trySend(tvs)
     }
 
     // One at a time: Android refuses a resolve while another is running.
     launch {
-        for (service in found) {
-            val address = nsd.resolve(service) ?: continue
-            change { tvs[service.serviceName] = Tv(service.serviceName, address) }
+        for ((service, info) in announced) {
+            val resolved = nsd.resolve(info) ?: continue
+            val address = resolved.bestAddress() ?: continue
+            val name = info.serviceName
+            change { found[service to name] = FoundService(service, name, address, resolved.port) }
         }
     }
 
-    nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+    val listeners = TvService.entries.map { service ->
+        object : NsdManager.DiscoveryListener {
+            override fun onServiceFound(info: NsdServiceInfo) {
+                announced.trySend(service to info)
+            }
+
+            override fun onServiceLost(info: NsdServiceInfo) = change { found.remove(service to info.serviceName) }
+
+            override fun onStartDiscoveryFailed(type: String, error: Int) {
+                if (service == TvService.REMOTE) close(TvException("Couldn't look for TVs"))
+            }
+
+            override fun onDiscoveryStarted(type: String) = Unit
+            override fun onDiscoveryStopped(type: String) = Unit
+            override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
+        }.also { nsd.discoverServices(service.type, NsdManager.PROTOCOL_DNS_SD, it) }
+    }
     awaitClose {
-        try {
-            nsd.stopServiceDiscovery(listener)
-        } catch (_: IllegalArgumentException) {
-            // It never started.
+        for (listener in listeners) {
+            try {
+                nsd.stopServiceDiscovery(listener)
+            } catch (_: IllegalArgumentException) {
+                // It never started.
+            }
         }
     }
 }
 
 @Suppress("DEPRECATION")
-private suspend fun NsdManager.resolve(service: NsdServiceInfo): InetAddress? =
+private suspend fun NsdManager.resolve(info: NsdServiceInfo): NsdServiceInfo? =
     suspendCancellableCoroutine { continuation ->
-        resolveService(service, object : NsdManager.ResolveListener {
-            override fun onServiceResolved(resolved: NsdServiceInfo) = continuation.resume(resolved.bestAddress())
+        resolveService(info, object : NsdManager.ResolveListener {
+            override fun onServiceResolved(resolved: NsdServiceInfo) = continuation.resume(resolved)
             override fun onResolveFailed(failed: NsdServiceInfo, error: Int) = continuation.resume(null)
         })
     }

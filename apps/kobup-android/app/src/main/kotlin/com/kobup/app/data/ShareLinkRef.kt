@@ -1,9 +1,5 @@
 package com.kobup.app.data
 
-import java.net.URI
-import java.net.URISyntaxException
-import java.net.URLDecoder
-
 /** A share link as received: a web address, or the kobup:// form the share page opens us with. */
 data class ShareLinkRef(val serverUrl: String, val token: String) {
     override fun toString(): String = "$serverUrl/share/$token"
@@ -12,18 +8,11 @@ data class ShareLinkRef(val serverUrl: String, val token: String) {
         private val TOKEN = Regex("[A-Za-z0-9]+")
 
         fun parse(text: String): ShareLinkRef? {
-            val uri = try {
-                URI(text.trim())
-            } catch (_: URISyntaxException) {
-                return null
-            }
+            val uri = parseUri(text) ?: return null
             return when (uri.scheme?.lowercase()) {
                 "kobup" -> {
-                    val server = uri.rawQuery.orEmpty().split('&')
-                        .firstOrNull { it.startsWith("server=") }
-                        ?.let { URLDecoder.decode(it.removePrefix("server="), "UTF-8") }
-                    if (uri.host != "share" || server == null || !isWebAddress(server)) return null
-                    of(server, uri.path.trim('/'))
+                    if (uri.host != "share") return null
+                    of(uri.serverParameter() ?: return null, uri.path.trim('/'))
                 }
                 "http", "https" -> {
                     val path = uri.path.trimEnd('/')
@@ -36,11 +25,7 @@ data class ShareLinkRef(val serverUrl: String, val token: String) {
         }
 
         private fun of(server: String, token: String): ShareLinkRef? =
-            if (TOKEN.matches(token)) ShareLinkRef(server.trimEnd('/'), token) else null
-
-        private fun isWebAddress(server: String): Boolean =
-            server.startsWith("https://") || server.startsWith("http://")
-    }
+            if (TOKEN.matches(token)) ShareLinkRef(server.trimEnd('/'), token) else null    }
 }
 
 /** What following a share link means for a device, given the server it is already connected to. */

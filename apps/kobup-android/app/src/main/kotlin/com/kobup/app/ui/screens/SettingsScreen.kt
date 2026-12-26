@@ -64,6 +64,7 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onShareLink: (ShareLinkRef) -> Unit,
     onSetUpTv: () -> Unit,
+    onApproveDevice: () -> Unit,
 ) {
     val context = LocalContext.current
     val isTv = remember {
@@ -211,24 +212,11 @@ fun SettingsScreen(
                 Spacer(Modifier.height(24.dp))
             }
 
-            // Only someone with an account can sign the TV in.
+            // Only someone with an account can sign another device in.
             if (!isTv && !isGuest) {
-                Card(onClick = onSetUpTv, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Set up a TV",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Put Kobup on an Android or Google TV from this phone",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
+                LinkCard("Set up a TV", "Put Kobup on a TV from this phone, and sign it in", onSetUpTv)
+                Spacer(Modifier.height(24.dp))
+                LinkCard("Sign in a device", "Enter the PIN another device is showing", onApproveDevice)
                 Spacer(Modifier.height(24.dp))
             }
 
@@ -329,6 +317,21 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun LinkCard(title: String, text: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

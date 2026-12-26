@@ -1,5 +1,6 @@
 package com.kobup.app.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -40,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kobup.app.data.PairLink
 import com.kobup.app.data.ShareLinkRef
 import com.kobup.app.ui.components.QrCode
 import com.kobup.app.ui.components.ShareLinkDialog
@@ -54,6 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 enum class SetupStep {
+    CONFIRM_LINK,
     CREATING_PIN,
     SHOWING_PIN,
     REGISTERING_DEVICE,
@@ -62,9 +66,15 @@ enum class SetupStep {
     ERROR,
 }
 
+private const val PIN_PLACES =
+    "in Kobup on a phone that is signed in (Settings → Sign in a device) or on your server's web page"
+
+private val FOCUSED_STEPS = setOf(SetupStep.CONFIRM_LINK, SetupStep.CHECK_PERMISSIONS, SetupStep.ERROR)
+
 @Composable
 fun SetupScreen(
     isTv: Boolean,
+    pairLink: PairLink?,
     onSetupComplete: () -> Unit,
     onShareLink: (ShareLinkRef) -> Unit,
 ) {
@@ -73,7 +83,8 @@ fun SetupScreen(
     val repo = remember { AppRepository(context) }
     val pinService = remember { PinService() }
 
-    var step by remember { mutableStateOf(SetupStep.CREATING_PIN) }
+    var step by remember { mutableStateOf(if (pairLink != null) SetupStep.CONFIRM_LINK else SetupStep.CREATING_PIN) }
+    var handedOver by remember { mutableStateOf<PairLink?>(null) }
     var pin by remember { mutableStateOf("") }
     var lastServer by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf("") }
@@ -85,27 +96,38 @@ fun SetupScreen(
 
     LaunchedEffect(isTv, step) {
         if (!isTv) return@LaunchedEffect
-        if (step != SetupStep.CHECK_PERMISSIONS && step != SetupStep.ERROR) return@LaunchedEffect
+        if (step !in FOCUSED_STEPS) return@LaunchedEffect
         actionFocusRequester.requestFocusSafely()
     }
 
     // PIN creation + polling + registration — one continuous flow
     // Restarts when `attempt` changes (i.e. user taps Retry)
     LaunchedEffect(attempt) {
+        if (step == SetupStep.CONFIRM_LINK) return@LaunchedEffect
         try {
             lastServer = prefs.getLastServerUrl()
-            val createdPin = withContext(Dispatchers.IO) { pinService.createPin() }
-            pin = createdPin
-            step = SetupStep.SHOWING_PIN
+            val approved = handedOver
+            handedOver = null
+            if (approved != null) {
+                pin = approved.pin
+            } else {
+                pin = withContext(Dispatchers.IO) { pinService.createPin() }
+                step = SetupStep.SHOWING_PIN
+            }
 
             // Poll until claimed
             while (true) {
-                delay(2000)
+                if (step == SetupStep.SHOWING_PIN) delay(2000)
                 val result = withContext(Dispatchers.IO) { pinService.pollPin(pin) }
                 if (result.pin != pin) {
                     pin = result.pin
                 }
-                if (result.apiUrl != null && result.token != null) {
+                if (result.apiUrl == null || result.token == null) {
+                    step = SetupStep.SHOWING_PIN
+                } else {
+                    check(approved == null || pin != approved.pin || result.apiUrl == approved.serverUrl) {
+                        "That sign-in is for a different server"
+                    }
                     prefs.saveServerConfig(result.apiUrl, result.token, guest = false)
                     repo.resetApi()
                     step = SetupStep.REGISTERING_DEVICE
@@ -120,7 +142,7 @@ fun SetupScreen(
             } catch (e: Exception) {
                 Log.w("Kobup", "Push token registration failed", e)
             }
-            step = if (needsInstallPermission()) {
+            step = if (needsInstallPermission(context)) {
                 SetupStep.CHECK_PERMISSIONS
             } else {
                 SetupStep.DONE
@@ -129,6 +151,11 @@ fun SetupScreen(
             errorMessage = e.message ?: "Setup failed"
             step = SetupStep.ERROR
         }
+    }
+
+    LifecycleResumeEffect(step) {
+        if (step == SetupStep.CHECK_PERMISSIONS && !needsInstallPermission(context)) step = SetupStep.DONE
+        onPauseOrDispose {}
     }
 
     // Handle DONE and retry separately
@@ -150,11 +177,17 @@ fun SetupScreen(
             contentAlignment = Alignment.Center,
         ) {
             when (step) {
+                SetupStep.CONFIRM_LINK -> ConfirmStep(isTv, checkNotNull(pairLink).serverUrl, actionFocusRequester) {
+                    handedOver = pairLink
+                    step = SetupStep.CREATING_PIN
+                    attempt++
+                }
+
                 SetupStep.CREATING_PIN -> {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
                         Spacer(Modifier.height(16.dp))
-                        Text("Creating PIN...")
+                        Text("Connecting…")
                     }
                 }
 
@@ -265,6 +298,33 @@ fun SetupScreen(
 }
 
 @Composable
+private fun ConfirmStep(isTv: Boolean, serverUrl: String, focusRequester: FocusRequester, onConnect: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "Connect to ${serverUrl.substringAfter("://")}?",
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "Your phone sent this. This device will get its apps from there.",
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onConnect,
+            modifier = Modifier
+                .heightIn(min = if (isTv) 56.dp else 48.dp)
+                .focusRequester(focusRequester)
+                .then(if (isTv) Modifier.tvFocusable() else Modifier),
+        ) {
+            Text("Connect")
+        }
+    }
+}
+
+@Composable
 private fun PinStep(isTv: Boolean, pin: String, approvalUrl: String?, focusRequester: FocusRequester) {
     val uriHandler = LocalUriHandler.current
     Row(
@@ -291,9 +351,9 @@ private fun PinStep(isTv: Boolean, pin: String, approvalUrl: String?, focusReque
             }
             Text(
                 text = when {
-                    approvalUrl == null -> "Enter this PIN in the Kobup web admin:"
-                    isTv -> "Scan the code with your phone, or enter this PIN in the Kobup web admin:"
-                    else -> "Or enter this PIN in the Kobup web admin:"
+                    approvalUrl == null -> "Enter this PIN $PIN_PLACES:"
+                    isTv -> "Scan the code with your phone, or enter this PIN $PIN_PLACES:"
+                    else -> "Or enter this PIN $PIN_PLACES:"
                 },
                 style = if (isTv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
@@ -323,6 +383,5 @@ private fun PinStep(isTv: Boolean, pin: String, approvalUrl: String?, focusReque
     }
 }
 
-private fun needsInstallPermission(): Boolean {
-    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-}
+private fun needsInstallPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()

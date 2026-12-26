@@ -1,5 +1,6 @@
 package com.kobup.app.data.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -22,6 +23,12 @@ data class CatalogItem(
     val sha256: String? = null,
     val sizeBytes: Long? = null,
     val iconUrl: String? = null,
+)
+
+@Serializable
+data class ApproveDeviceRequest(
+    val pin: String,
+    @SerialName("api_url") val apiUrl: String,
 )
 
 @Serializable

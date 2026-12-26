@@ -45,6 +45,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kobup" android:host="share" />
+                <data android:scheme="kobup" android:host="pair" />
             </intent-filter>
         </activity>
 

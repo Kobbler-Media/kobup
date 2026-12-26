@@ -12,6 +12,7 @@ import com.kobup.app.data.local.PrefsManager
 import com.kobup.app.data.local.VersionHistory
 import com.kobup.app.data.joinMode
 import com.kobup.app.data.model.AppVersion
+import com.kobup.app.data.model.ApproveDeviceRequest
 import com.kobup.app.data.model.CatalogItem
 import com.kobup.app.data.model.CreateShareLinkRequest
 import com.kobup.app.data.model.CreatedShareLink
@@ -24,14 +25,17 @@ import com.kobup.app.data.model.SharedApp
 import androidx.core.content.pm.PackageInfoCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import android.util.Log
+import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.seconds
@@ -130,6 +134,27 @@ class AppRepository(private val context: Context) {
         val response = ensureApi().registerDevice(request)
         prefs.saveDeviceId(response.deviceId)
         return response.deviceId
+    }
+
+    /** Signs in the device showing [pin], as whoever paired this one. */
+    suspend fun approveDevice(pin: String) {
+        val server = checkNotNull(prefs.getServerUrl())
+        val response = ensureApi().approveDevice(ApproveDeviceRequest(pin, server))
+        if (response.isSuccessful) return
+        throw IllegalStateException(
+            when (response.code()) {
+                401 -> "This phone was signed out, so it can't sign in another device"
+                404 -> "No device is showing that PIN. It may have changed."
+                409 -> "That PIN was already used"
+                else -> response.errorBody()?.string()?.takeIf { it.isNotBlank() } ?: response.message()
+            },
+        )
+    }
+
+    suspend fun downloadKobup(target: File) = withContext(Dispatchers.IO) {
+        ensureApi().downloadLatest("kobup").use { body ->
+            target.outputStream().use { body.byteStream().copyTo(it) }
+        }
     }
 
     suspend fun syncPushToken() {
