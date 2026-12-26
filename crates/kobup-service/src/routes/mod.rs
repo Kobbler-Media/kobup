@@ -148,6 +148,36 @@ where
     }
 }
 
+/// Anyone who can sign a device in as themselves: at the web UI, or from a device they paired.
+#[derive(Debug, Clone)]
+pub struct DeviceOwner {
+    pub user_id: String,
+}
+
+impl<S> FromRequestParts<S> for DeviceOwner
+where
+    S: Send + Sync,
+    AppState: FromRef<S>,
+{
+    type Rejection = AuthRejection;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let app_state = AppState::from_ref(state);
+        if let Some(token) = extract_bearer(&parts.headers)
+            && let Ok(Some(user)) =
+                auth_tokens::validate_with_user(&app_state.pool, &token, "device").await
+        {
+            return Ok(DeviceOwner {
+                user_id: user.user_id,
+            });
+        }
+        let session = SessionUser::from_request_parts(parts, state).await?;
+        Ok(DeviceOwner {
+            user_id: session.user_id,
+        })
+    }
+}
+
 /// A Kobup install set up from a share link. Extract as `Option<Guest>`: any other caller is None.
 #[derive(Debug, Clone)]
 pub struct Guest {

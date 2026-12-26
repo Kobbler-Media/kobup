@@ -2468,6 +2468,39 @@ async fn test_viewer_can_authorise_their_own_device() {
         StatusCode::UNAUTHORIZED,
         "device tokens never open a web session"
     );
+
+    let approve = |path: &'static str, token: String| {
+        client
+            .post(format!("{base_url}/api/v1/admin/pin-login/{path}"))
+            .bearer_auth(token)
+            .json(&json!({"pin": "abcd34", "api_url": "https://updates.example"}))
+            .send()
+    };
+    let resp = approve("device", device_token.to_string()).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT, "from a paired phone");
+    let approved = received.lock().unwrap().take().expect("relay was called");
+    let owners: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT u.email FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.scope = 'device'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(owners, ["viewer@test.local"]);
+    let resp = client
+        .get(format!("{base_url}/api/v1/catalog"))
+        .bearer_auth(approved["token"].as_str().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    for (path, token) in [
+        ("cli", device_token.to_string()),
+        ("device", "not-a-token".to_string()),
+    ] {
+        let resp = approve(path, token).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
 }
 
 #[tokio::test]
