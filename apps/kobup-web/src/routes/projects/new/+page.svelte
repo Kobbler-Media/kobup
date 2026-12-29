@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { createProject, linkGithub } from '#lib/api/client.js';
+  import AssetPatternField from '#lib/components/AssetPatternField.svelte';
   import { parseRepo } from '#lib/github.js';
 
   let slug = $state('');
@@ -8,6 +9,7 @@
   let packageName = $state('');
   let description = $state('');
   let repository = $state('');
+  let assetPattern = $state('');
   let maxReleases = $state<number | null>(null);
   let created = $state<string | null>(null);
   let error = $state('');
@@ -39,7 +41,9 @@
         maxReleasesPerChannel: parsedMax
       });
       created = project.id;
-      if (repo) await linkGithub(project.id, { ...repo, releaseAssetPattern: null });
+      if (repo) {
+        await linkGithub(project.id, { ...repo, releaseAssetPattern: assetPattern.trim() || null });
+      }
       goto(`/projects/${project.id}`);
     } catch (err) {
       error = err instanceof Error ? err.message : 'Failed to create project';
@@ -108,6 +112,9 @@
       Publishes the repository's releases, and lets devices go back to any of them.
     </p>
   </div>
+  {#if repository.trim()}
+    <AssetPatternField bind:value={assetPattern} />
+  {/if}
   <div class="form-group">
     <label for="maxReleases">
       Max releases per channel

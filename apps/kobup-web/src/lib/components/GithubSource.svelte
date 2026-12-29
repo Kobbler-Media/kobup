@@ -7,6 +7,7 @@
     syncGithub,
     unlinkGithub
   } from '#lib/api/client.js';
+  import AssetPatternField from '#lib/components/AssetPatternField.svelte';
   import ReleaseNotes from '#lib/components/ReleaseNotes.svelte';
   import { formatDate } from '#lib/format.js';
   import { parseRepo } from '#lib/github.js';
@@ -158,15 +159,7 @@
           <input type="text" bind:value={repository} required placeholder="owner/name" />
         </label>
       </div>
-      <div class="form-group">
-        <label>
-          APK file name pattern
-          <input type="text" bind:value={assetPattern} placeholder="Any .apk file" />
-        </label>
-        <p class="text-muted text-sm hint">
-          A regular expression, for repositories that release more than one app.
-        </p>
-      </div>
+      <AssetPatternField bind:value={assetPattern} />
       <button type="submit" disabled={busy}>{busy ? 'Linking…' : 'Link'}</button>
     </form>
   {:else if status}
@@ -185,10 +178,6 @@
 
   .link-form {
     max-width: 480px;
-  }
-
-  .hint {
-    margin-top: 4px;
   }
 
   .history {
