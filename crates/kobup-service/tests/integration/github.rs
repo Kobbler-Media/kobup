@@ -114,6 +114,11 @@ fn apk(code: u32, name: &str) -> Vec<u8> {
     create_test_apk("com.test.gh", code, name)
 }
 
+/// Alpine Linux packages are gzipped tarballs that are also named .apk.
+fn alpine_package() -> Vec<u8> {
+    vec![0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]
+}
+
 struct Server {
     client: Client,
     url: String,
@@ -496,4 +501,49 @@ async fn uploaded_releases_have_a_history_per_channel() {
     let (status, body) = server.download(&id).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["download"]["versionCode"], 1);
+}
+
+#[tokio::test]
+async fn alpine_packages_are_not_taken_for_android_apks() {
+    let gh = FakeGithub::start().await;
+    gh.add(
+        "v3",
+        3,
+        "",
+        vec![
+            ("app-android-3.apk", apk(3, "3")),
+            ("app-cli_3-r1_aarch64.apk", alpine_package()),
+        ],
+    );
+    gh.add(
+        "v2",
+        2,
+        "",
+        vec![
+            ("app-cli_2-r1_aarch64.apk", alpine_package()),
+            ("app-android-2.apk", apk(2, "2")),
+        ],
+    );
+    gh.add(
+        "v1",
+        1,
+        "",
+        vec![("app-cli_1-r1_aarch64.apk", alpine_package())],
+    );
+    let server = Server::new(&gh).await;
+    server.link().await;
+    server.settled().await;
+
+    assert_eq!(server.status().await["error"], Value::Null);
+    assert_eq!(server.wait_for_latest().await["versionName"], "3");
+
+    let older = server.version_id("2").await;
+    let (status, body) = server.download(&older).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["download"]["versionCode"], 2);
+
+    let cli_only = server.version_id("1").await;
+    let (status, body) = server.download(&cli_only).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert!(body.to_string().contains("no Android APK"), "{body}");
 }

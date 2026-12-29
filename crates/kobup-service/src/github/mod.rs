@@ -20,6 +20,11 @@ use api::{Api, Asset};
 
 const DEFAULT_ASSET_PATTERN: &str = r"\.apk$";
 
+/// Alpine Linux packages are also named .apk, but are gzipped tarballs where Android's are ZIPs.
+fn is_alpine_package(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x1f, 0x8b])
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
@@ -285,10 +290,21 @@ impl Github {
         let mut apks = Vec::with_capacity(assets.len());
         for asset in assets {
             info!(project_slug = %project.slug, asset = %asset.name, "downloading GitHub release asset");
+            let bytes = api.download(&asset).await?;
+            if is_alpine_package(&bytes) {
+                info!(project_slug = %project.slug, asset = %asset.name, "skipping Alpine Linux package");
+                continue;
+            }
             apks.push(ApkFile {
-                bytes: api.download(&asset).await?,
+                bytes,
                 file_name: asset.name,
             });
+        }
+        if apks.is_empty() {
+            return Err(GithubError::Invalid(format!(
+                "{} has no Android APK, only Alpine Linux packages",
+                entry.tag
+            )));
         }
 
         // The tag need not resemble the version inside, so the same build may be here after all.
