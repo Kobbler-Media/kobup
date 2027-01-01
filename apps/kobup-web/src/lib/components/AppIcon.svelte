@@ -25,7 +25,7 @@
   .app-icon {
     width: var(--size);
     height: var(--size);
-    border-radius: calc(var(--size) * 0.24);
+    border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
   }
