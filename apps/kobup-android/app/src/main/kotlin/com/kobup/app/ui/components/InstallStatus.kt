@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +26,22 @@ import com.kobup.app.ui.screens.InstallState
 /** How an install is going. Shows nothing while there is none. */
 @Composable
 fun InstallStatus(installer: AppInstaller, isTv: Boolean, buttonModifier: Modifier = Modifier) {
+    Column {
+        Status(installer, isTv, buttonModifier)
+        if (installer.busy) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = installer::cancel,
+                modifier = buttonModifier.then(if (isTv) Modifier.tvFocusable() else Modifier),
+            ) {
+                Text("Cancel")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Status(installer: AppInstaller, isTv: Boolean, buttonModifier: Modifier) {
     when (installer.state) {
         InstallState.IDLE -> {}
 
@@ -41,13 +55,11 @@ fun InstallStatus(installer: AppInstaller, isTv: Boolean, buttonModifier: Modifi
             Text("${(installer.progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
         }
 
-        InstallState.SUCCESS -> Working("Installing — confirm in the system dialog if prompted...")
+        InstallState.WAITING -> Working("Waiting for another app to finish installing...")
 
-        InstallState.INSTALLED -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            Text("Installed successfully!", style = MaterialTheme.typography.bodyMedium)
-        }
+        InstallState.INSTALLING -> Working("Installing — confirm in the system dialog if prompted...")
+
+        InstallState.UNINSTALLING -> Working("Uninstalling — confirm in the system dialog...")
 
         InstallState.ERROR -> Column {
             Text("Error: ${installer.errorMessage}", color = MaterialTheme.colorScheme.error)

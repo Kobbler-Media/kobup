@@ -91,7 +91,7 @@ fun AppDetailScreen(
     }
     val latestVersionName = item.latestVersion?.versionName
     val hasUpdate = hasUpdate(installed, item.latestVersion)
-    val installer = rememberAppInstaller(item, repo)
+    val installer = rememberAppInstaller(item.packageName)
     val installState = installer.state
 
     var artifactInfo by remember { mutableStateOf<LatestBySlugResponse?>(null) }
@@ -141,13 +141,13 @@ fun AppDetailScreen(
     val actionFocusRequester = remember { FocusRequester() }
     val hasActionButton = when (installState) {
         InstallState.IDLE -> !artifactLoading && artifactInfo != null
-        InstallState.INSTALLED, InstallState.ERROR -> true
-        else -> false
+        else -> true
     }
+    val openFirst = launchIntent != null && !hasUpdate && installState == InstallState.IDLE
 
-    LaunchedEffect(isTv, artifactLoading, installState) {
+    LaunchedEffect(isTv, artifactLoading, installState, openFirst) {
         if (!isTv) return@LaunchedEffect
-        if (!hasActionButton && launchIntent == null) return@LaunchedEffect
+        if (!hasActionButton && !openFirst) return@LaunchedEffect
         actionFocusRequester.requestFocusSafely()
     }
 
@@ -251,7 +251,7 @@ fun AppDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = if (isTv) 56.dp else 48.dp)
-                        .then(if (hasActionButton) Modifier else Modifier.focusRequester(actionFocusRequester))
+                        .then(if (openFirst) Modifier.focusRequester(actionFocusRequester) else Modifier)
                         .then(if (isTv) Modifier.tvFocusable() else Modifier),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null)
@@ -276,7 +276,7 @@ fun AppDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = if (isTv) 56.dp else 48.dp)
-                                .focusRequester(actionFocusRequester)
+                                .then(if (openFirst) Modifier else Modifier.focusRequester(actionFocusRequester))
                                 .then(if (isTv) Modifier.tvFocusable() else Modifier),
                         ) {
                             Icon(
@@ -298,19 +298,6 @@ fun AppDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                }
-
-                InstallState.INSTALLED -> {
-                    InstallStatus(installer, isTv)
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .focusRequester(actionFocusRequester)
-                            .then(if (isTv) Modifier.tvFocusable() else Modifier),
-                    ) {
-                        Text("Back to catalog")
                     }
                 }
 

@@ -59,7 +59,7 @@ private const val COLLAPSED_LINES = 4
 fun VersionsScreen(item: CatalogItem, isTv: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { AppRepository(context) }
-    val installer = rememberAppInstaller(item, repo)
+    val installer = rememberAppInstaller(item.packageName)
     val packagesVersion = rememberInstalledPackagesVersion()
     val installed = remember(packagesVersion) { repo.getInstalled(item.packageName) }
 
@@ -108,6 +108,8 @@ fun VersionsScreen(item: CatalogItem, isTv: Boolean, onBack: () -> Unit) {
                     ) { Text("Retry") }
                 }
             }
+            // Started from another screen, so there is no telling which version it is.
+            if (installingId == null && installer.state != InstallState.IDLE) item { InstallStatus(installer, isTv) }
             val loaded = versions
             if (loaded == null && error == null) item { CircularProgressIndicator() }
             if (loaded?.isEmpty() == true) item { Text("No versions yet") }

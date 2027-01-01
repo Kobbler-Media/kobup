@@ -9,7 +9,10 @@ import android.util.Log
 import com.kobup.app.data.model.InstalledVersion
 import com.kobup.app.data.model.LatestBySlugResponse
 import com.kobup.app.data.repository.AppRepository
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
@@ -19,6 +22,7 @@ private val GENTLE_UPDATE_TIMEOUT_MS = TimeUnit.DAYS.toMillis(1)
 
 class InstallService(private val context: Context) {
 
+    /** Returns once the install is handed to Android, with the outcome it will report. */
     suspend fun downloadAndInstall(
         repo: AppRepository,
         packageName: String,
@@ -28,7 +32,8 @@ class InstallService(private val context: Context) {
         background: Boolean = false,
         hold: Boolean = false,
         beforeCommit: suspend () -> Unit = {},
-    ) = withContext(Dispatchers.IO) {
+    ): Deferred<InstallResult> = withContext(Dispatchers.IO) {
+        val job = coroutineContext.job
         // The profile only spares ART the JIT warm-up, so an install goes ahead without it.
         val profile = to.dexMetadata?.let { dm ->
             runCatching { DexMetadata(repo.downloadDexMetadata(to.artifactId, dm.minApi).bytes(), dm.sha256) }
@@ -59,22 +64,31 @@ class InstallService(private val context: Context) {
                 }
             } else {
                 {
-                    // Not cancellable: once this has uninstalled the app, the new one has to go in.
-                    runBlocking { beforeCommit() }
+                    runBlocking(job) { beforeCommit() }
                     it.commit(statusReceiver)
                 }
             }
 
-        body.byteStream().use { input ->
-            writeApkToSession(
-                session = PlatformInstallSession(installer.openSession(sessionId), commit),
-                source = input,
-                totalBytes = totalBytes,
-                expectedSha256 = to.sha256,
-                dexMetadata = profile,
-                onProgress = onProgress,
-            )
+        val result = PendingInstalls.expect(sessionId)
+        try {
+            body.byteStream().use { input ->
+                writeApkToSession(
+                    session = PlatformInstallSession(installer.openSession(sessionId), commit),
+                    source = input,
+                    totalBytes = totalBytes,
+                    expectedSha256 = to.sha256,
+                    dexMetadata = profile,
+                    onProgress = {
+                        job.ensureActive()
+                        onProgress(it)
+                    },
+                )
+            }
+        } catch (t: Throwable) {
+            PendingInstalls.forget(sessionId)
+            throw t
         }
+        result
     }
 
     // A session left waiting on the user or on install constraints keeps its staged APK on /data,

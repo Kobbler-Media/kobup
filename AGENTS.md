@@ -78,6 +78,9 @@ Machine-specific notes — your paths, your deployment, your local tooling — b
 - The Google Services plugin is applied only if `google-services.json` exists, so builds work without FCM
 - Release signing reads `KOBUP_KEYSTORE_PASSWORD` / `KOBUP_KEY_PASSWORD` from `.env` (and `KOBUP_KEYSTORE_PATH` from the environment)
 - Android refuses downgrades, so going back to an older version uninstalls first (after downloading). `VersionHistory` then holds the app: no automatic update until the user updates it
+- The catalog is one row per app (`AppRow`). `AppInstallers` holds one process-wide `AppInstaller` per package, so every screen shows the same progress and downloads run side by side; only one app at a time is handed to Android (`androidsTurn`), and Kobup's own update goes last
+- On TV, focusable buttons sit beside a clickable area, never inside it: a remote can't reach them there. A button that disappears when pressed has to pass its focus on first
+- App icons are clipped to the device's own launcher mask (`AppIcon`); the web UI uses circles
 - Set up a TV (`service/tv/`) has two transports. `TvRemote`/`TvPairing` speak the Android TV Remote protocol v2, only to pair and open links: Downloader's store page, then a `downloader://` link to `/api/v1/projects/kobup/latest/download` (which nginx also serves as `/tv`). `TvAdb` (Kadb) installs over port 5555 or wireless debugging. A TV forgets a paired remote when another with the same certificate subject pairs
 - The phone signs the TV in by approving a PIN itself and opening `kobup://pair/{pin}?server=` there, which Kobup only follows after asking, and only when not set up yet
 - SDK uses ContentProvider IPC (`com.kobup.app.provider`) for `getUpdateStatus()`

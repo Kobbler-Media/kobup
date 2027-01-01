@@ -190,7 +190,16 @@ class AppRepository(private val context: Context) {
     suspend fun getLatestBySlug(slug: String): LatestBySlugResponse {
         val sdkInt = Build.VERSION.SDK_INT
         val abis = Build.SUPPORTED_ABIS.joinToString(",")
-        return ensureApi().getLatestBySlug(slug, channel = prefs.getChannel(), sdkInt = sdkInt, abis = abis)
+        return withServerReason {
+            ensureApi().getLatestBySlug(slug, channel = prefs.getChannel(), sdkInt = sdkInt, abis = abis)
+        }
+    }
+
+    private suspend fun <T> withServerReason(call: suspend () -> T): T = try {
+        call()
+    } catch (e: HttpException) {
+        val reason = e.response()?.errorBody()?.string()?.takeIf { it.isNotBlank() }
+        throw IllegalStateException(reason ?: e.message(), e)
     }
 
     suspend fun getVersions(slug: String): List<AppVersion> =
@@ -199,7 +208,7 @@ class AppRepository(private val context: Context) {
     /** Waits for the server to have the version, which it may first have to get from GitHub. */
     suspend fun awaitVersion(slug: String, id: String): LatestBySlugResponse {
         while (true) {
-            val version = try {
+            val version = withServerReason {
                 ensureApi().getVersion(
                     slug,
                     id,
@@ -207,9 +216,6 @@ class AppRepository(private val context: Context) {
                     sdkInt = Build.VERSION.SDK_INT,
                     abis = Build.SUPPORTED_ABIS.joinToString(","),
                 )
-            } catch (e: HttpException) {
-                val reason = e.response()?.errorBody()?.string()?.takeIf { it.isNotBlank() }
-                throw IllegalStateException(reason ?: e.message(), e)
             }
             version.download?.let { return it }
             delay(2.seconds)
@@ -273,18 +279,5 @@ class AppRepository(private val context: Context) {
 
     fun getLaunchIntent(packageName: String): Intent? =
         context.packageManager.getLaunchIntentForPackage(packageName)
-
-    /**
-     * Check if a newer version of Kobup itself is available.
-     * Returns the LatestBySlugResponse if an update exists, null otherwise.
-     */
-    suspend fun checkSelfUpdate(): LatestBySlugResponse? {
-        return try {
-            val latest = getLatestBySlug("kobup")
-            val myVersionCode = getInstalled(context.packageName)?.code ?: return null
-            if (latest.versionCode > myVersionCode) latest else null
-        } catch (_: Exception) {
-            null
-        }
-    }
+            ?: context.packageManager.getLeanbackLaunchIntentForPackage(packageName)
 }

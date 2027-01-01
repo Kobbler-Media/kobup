@@ -11,16 +11,7 @@ import com.kobup.app.data.repository.AppRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
-data class InstallResult(
-    val packageName: String?,
-    val status: Int,
-    val message: String?,
-    val timestamp: Long = System.currentTimeMillis(),
-)
 
 fun installEventStatus(status: Int): String? = when (status) {
     PackageInstaller.STATUS_PENDING_USER_ACTION -> null
@@ -39,19 +30,13 @@ class InstallResultReceiver : BroadcastReceiver() {
         const val EXTRA_FROM_NAME = "com.kobup.app.extra.FROM_NAME"
         const val EXTRA_HOLD = "com.kobup.app.extra.HOLD"
         const val EXTRA_TO_VERSION = "com.kobup.app.extra.TO_VERSION"
-
-        private val _lastResult = MutableStateFlow<InstallResult?>(null)
-        val lastResult: StateFlow<InstallResult?> = _lastResult.asStateFlow()
-
-        fun clear() {
-            _lastResult.value = null
-        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         val packageName = intent.getStringExtra(EXTRA_PACKAGE)
+        val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         report(context, intent, status, message)
 
         when (status) {
@@ -59,7 +44,8 @@ class InstallResultReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION")
                 val confirmIntent = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    // An earlier dialog left open would otherwise come forward in place of this one.
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     // Nobody is looking at kobup during an auto-update, and Android blocks
                     // background activity starts anyway, so ask via notification instead.
                     if (intent.getBooleanExtra(EXTRA_BACKGROUND, false)) {
@@ -72,11 +58,11 @@ class InstallResultReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> {
                 Log.i("Kobup", "Install succeeded: $packageName")
                 recordInstall(context, intent)
-                _lastResult.value = InstallResult(packageName, status, null)
+                PendingInstalls.finish(sessionId, InstallResult(status, null))
             }
             else -> {
                 Log.e("Kobup", "Install failed: status=$status message=$message")
-                _lastResult.value = InstallResult(packageName, status, message)
+                PendingInstalls.finish(sessionId, InstallResult(status, message))
             }
         }
     }
