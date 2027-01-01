@@ -182,7 +182,7 @@
         </button>
       {/if}
       <a href="/projects" class="brand">
-        <img src="/favicon.svg" alt="" width="28" height="28" />
+        <img src="/logo.webp" alt="" width="28" height="28" />
         Kobup
       </a>
       <div class="topbar-actions">
@@ -230,7 +230,7 @@
           <div class="login-wrapper">
             <div class="login-card">
               <div class="login-brand">
-                <img src="/favicon.svg" alt="" width="40" height="40" />
+                <img src="/logo.webp" alt="" width="40" height="40" />
                 <span class="brand-text">Kobup</span>
               </div>
               <p class="login-subtitle">Sign in to your account</p>

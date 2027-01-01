@@ -44,7 +44,7 @@
   {#if project}
     <AppIcon iconUrl={project.iconUrl} name={project.name} size={88} />
   {:else}
-    <img src="/favicon.svg" alt="" width="88" height="88" />
+    <img src="/logo.webp" alt="" width="88" height="88" />
   {/if}
 {/snippet}
 

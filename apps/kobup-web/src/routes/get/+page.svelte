@@ -26,7 +26,7 @@
 </svelte:head>
 
 {#snippet icon()}
-  <img src="/favicon.svg" alt="" width="88" height="88" />
+  <img src="/logo.webp" alt="" width="88" height="88" />
 {/snippet}
 
 <DownloadCard

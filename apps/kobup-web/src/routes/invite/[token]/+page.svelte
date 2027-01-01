@@ -51,7 +51,7 @@
 
 <div class="page">
   <main class="card">
-    <img src="/favicon.svg" alt="" width="72" height="72" />
+    <img src="/logo.webp" alt="" width="72" height="72" />
     {#if status}
       <h1>Kobup</h1>
       <p class="text-muted">{status}</p>
